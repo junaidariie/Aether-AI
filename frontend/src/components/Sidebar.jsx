@@ -97,7 +97,7 @@ export default function Sidebar({ conversations, activeId, collapsed, mobileOpen
         <div className="sidebar-head">
           <div className="brand">
             <img src={logo} alt="" width="28" height="28" />
-            {!collapsed && <span className="brand-name">Aeter AI</span>}
+            {!collapsed && <span className="brand-name">Aether AI</span>}
           </div>
           <button className="icon-btn mobile-only" onClick={onCloseMobile} aria-label="Close sidebar"><X size={20} /></button>
         </div>

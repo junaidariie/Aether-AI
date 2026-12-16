@@ -90,7 +90,7 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
             <span className="settings-mark"><Settings2 size={19} aria-hidden="true" /></span>
             <div>
               <h2 id="settings-title">Settings</h2>
-              <p>Make Aeter AI feel like your workspace.</p>
+              <p>Make Aether AI feel like your workspace.</p>
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings"><X size={20} /></button>
@@ -208,12 +208,12 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
             {tab === 'About' && (
               <section className="settings-section about-section">
                 <div>
-                  <h3>About Aeter AI</h3>
+                  <h3>About Aether AI</h3>
                   <p className="muted small">A multi-agent assistant built by Junaid, an AI/ML practitioner and builder of AI tools.</p>
                 </div>
                 <div>
                   <h4>What it can do</h4>
-                  <p>Aeter AI can answer general questions, research the web, find images, summarize recent news, check weather, perform calculations, and answer questions grounded in your uploaded PDFs. It also supports speech-to-text and read-aloud responses.</p>
+                  <p>Aether AI can answer general questions, research the web, find images, summarize recent news, check weather, perform calculations, and answer questions grounded in your uploaded PDFs. It also supports speech-to-text and read-aloud responses.</p>
                 </div>
                 <div>
                   <h4>How it works</h4>
@@ -255,7 +255,7 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
                   <input id="s-display-name" className="field" type="text" maxLength={40} autoComplete="nickname" placeholder={username} value={displayName} onChange={(e) => onDisplayNameChange(e.target.value)} />
                   <p className="muted small">Used in greetings and as your chat name. Leave blank to use your username.</p>
                 </div>
-                <div className="account-signout"><div><strong>Sign out of Aeter AI</strong><p className="muted small">Your conversations remain on this device for your next sign-in.</p></div><button className="btn account-signout-button" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} /> Sign out</button></div>
+                <div className="account-signout"><div><strong>Sign out of Aether AI</strong><p className="muted small">Your conversations remain on this device for your next sign-in.</p></div><button className="btn account-signout-button" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} /> Sign out</button></div>
               </section>
             )}
           </div>

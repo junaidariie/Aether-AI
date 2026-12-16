@@ -77,7 +77,7 @@ export default function ChatInput({ value, onChange, onSubmit, onStop, streaming
               <textarea
                 ref={inputRef} className="composer-input" rows={1} value={value}
                 onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}
-                placeholder={transcribing ? 'Transcribing your speech…' : 'Ask Aeter AI'}
+                placeholder={transcribing ? 'Transcribing your speech…' : 'Ask Aether AI'}
                 aria-label="Message" disabled={transcribing}
               />
             )}

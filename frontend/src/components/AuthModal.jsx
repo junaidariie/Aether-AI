@@ -44,7 +44,7 @@ export default function AuthModal({ onAuth }) {
 
         <div className="auth-brand">
           <img src={logo} alt="" width="52" height="52" />
-          <h1 className="auth-product-name">Aeter AI</h1>
+          <h1 className="auth-product-name">Aether AI</h1>
           <p className="auth-tagline">
             <Sparkles size={13} aria-hidden="true" />
             Your private AI workspace — research, documents, and conversation in one place.

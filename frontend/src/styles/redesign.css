@@ -60,7 +60,7 @@
 @media(max-width:430px) { .chat-title { max-width: 34vw; }.msg-avatar { width: 22px; height: 22px; }.document-source-grid { grid-template-columns: 1fr; } }
 @media(prefers-reduced-motion:reduce) { .msg.assistant,.auth-modal { animation: none; } }
 
-/* Aeter AI: restrained surfaces, consistent geometry, no decorative glow. */
+/* Aether AI: restrained surfaces, consistent geometry, no decorative glow. */
 .sidebar { width: 260px; border-right: 0; padding: 20px 12px 14px; }
 .sidebar-head { padding: 0 10px 12px; }.brand { gap: 10px; }.brand-name { font-size: 1.25rem; letter-spacing: -.035em; font-weight: 600; }
 .new-chat { justify-content: flex-start; padding: 12px; border-radius: 10px; color: var(--text); background: transparent; box-shadow: none; }
@@ -148,7 +148,7 @@
 @media(max-width:760px) { .user-bubble { max-width: min(92%, 30rem); padding: 11px 15px; }.chat-column { gap: 20px; }.msg.assistant { gap: 9px; }.msg-body { min-width: 0; }.markdown pre { max-width: 100%; overflow-x: auto; }.activity-badge { display: none; }.activity-step-label { display: none; }.activity-progress { gap: 6px; }.activity-step:not(:last-child)::after { min-width: 12px; }.account-signout { align-items: flex-start; flex-direction: column; }.account-signout-button { width: 100%; } }
 @media(prefers-reduced-transparency:reduce) { .chat-header,.model-info-panel,.popover,.kb-tray,.composer,.welcome-dock .composer,.activity { backdrop-filter: none; -webkit-backdrop-filter: none; } }
 
-/* Aeter AI identity and Apple-inspired dark glass surfaces. */
+/* Aether AI identity and Apple-inspired dark glass surfaces. */
 :root, :root[data-theme='light'] { --font: 'Avenir Next', 'Manrope', 'Inter', 'Segoe UI', system-ui, sans-serif; }
 .brand-name, .auth-product-name, .welcome-greeting { font-family: 'Avenir Next', 'Manrope', 'Inter', sans-serif; }
 .brand-name { letter-spacing: -.045em; }
