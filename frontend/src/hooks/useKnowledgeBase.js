@@ -31,7 +31,8 @@ export function useKnowledgeBase() {
   const toggle = useCallback(() => {
     if (open) { setOpen(false); return; }
     setOpen(true);
-  }, [open]);
+    if (!loaded) void refresh().catch(() => {});
+  }, [open, loaded, refresh]);
   const close = useCallback(() => setOpen(false), []);
 
   const uploadFiles = useCallback(async (fileList) => {
@@ -58,9 +59,7 @@ export function useKnowledgeBase() {
         });
         setUploads((current) => current.map((item) => item.id === id ? { ...item, status: 'complete', progress: 100 } : item));
         setError('');
-        await refresh()
-          .then(() => setUploads((current) => current.filter((item) => item.id !== id)))
-          .catch(() => {});
+        await refresh().catch(() => {});
       } catch (err) {
         setUploads((current) => current.map((item) => item.id === id ? { ...item, status: 'error', error: err.message } : item));
         setError(err.message || `Could not upload ${file.name}.`);

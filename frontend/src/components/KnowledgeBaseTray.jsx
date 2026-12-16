@@ -7,7 +7,11 @@ function UploadStatus({ upload, onDismiss }) {
       <span className="kb-file-icon"><FileText size={16} aria-hidden="true" /></span>
       <span className="kb-file-info">
         <span className="kb-file-name" title={upload.filename}>{upload.filename}</span>
-        <span className={upload.status === 'error' ? 'error-text small' : 'muted small'}>
+        <span
+          className={upload.status === 'error' ? 'error-text small' : 'muted small'}
+          role={upload.status === 'error' ? 'alert' : 'status'}
+          aria-live={upload.status === 'error' ? 'assertive' : 'polite'}
+        >
           {upload.status === 'uploading'
             ? `Uploading${upload.progress == null ? '…' : ` · ${upload.progress}%`}`
             : upload.status === 'indexing'
@@ -51,7 +55,7 @@ export default function KnowledgeBaseTray({ knowledgeBase, fileInputRef }) {
           <button className="btn btn-ghost kb-refresh" type="button" onClick={refresh} disabled={loading} aria-label="Refresh documents">
             <RefreshCw size={15} className={loading ? 'spin' : ''} />
           </button>
-          <button className="btn btn-primary kb-upload" type="button" onClick={() => { refresh(); fileInputRef.current?.click(); }} disabled={uploads.some((upload) => upload.status === 'uploading' || upload.status === 'indexing')}>
+          <button className="btn btn-primary kb-upload" type="button" onClick={() => fileInputRef.current?.click()} disabled={uploads.some((upload) => upload.status === 'uploading' || upload.status === 'indexing')}>
             <Upload size={15} /> Add PDFs
           </button>
         </div>

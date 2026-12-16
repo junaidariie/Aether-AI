@@ -1,4 +1,4 @@
-from agents_workflow.models import select_model
+from agents_workflow.models import model_for_task
 from laya import Router
 
 
@@ -92,10 +92,10 @@ def route(user_message: str) -> dict:
         raise ValueError(f"Unexpected Laya task classification: {answer['choice']!r}")
     confidence = round(float(answer["confidence"]), 3)
 
-    model = select_model(task)
+    model = model_for_task(task)
 
     return {
-        "model": model.model_id,
+        "model": model,
         "task": task,
         "confidence": confidence,
     }

@@ -399,9 +399,18 @@ def _search_knowledge_base(query: str, owner_id: str) -> dict:
         context = (result.get("context") or "").strip()
         sources = result.get("sources") or []
 
+        if not result.get("success"):
+            return {
+                "found": False,
+                "error": True,
+                "query": query,
+                "context": "",
+                "sources": sources,
+                "reason": result.get("reason") or "Knowledge-base retrieval failed.",
+            }
+
         found = bool(
-            result.get("success")
-            and result.get("has_documents")
+            result.get("has_documents")
             and context
         )
 
@@ -412,8 +421,9 @@ def _search_knowledge_base(query: str, owner_id: str) -> dict:
                 "context": "",
                 "sources": sources,
                 "reason": (
-                    "No relevant information was found in the "
-                    "knowledge base."
+                    "No documents are indexed in the knowledge base."
+                    if not result.get("has_documents")
+                    else "No relevant information was found in the knowledge base."
                 ),
             }
 
@@ -428,6 +438,7 @@ def _search_knowledge_base(query: str, owner_id: str) -> dict:
     except Exception as exc:
         return {
             "found": False,
+            "error": True,
             "query": query,
             "context": "",
             "sources": [],
@@ -436,7 +447,7 @@ def _search_knowledge_base(query: str, owner_id: str) -> dict:
 
 
 def make_search_knowledge_base_tool(owner_id: str):
-    """Bind document search to the current browser profile, not model input."""
+    """Bind document search to the authenticated user, not model input."""
     @tool("search_knowledge_base")
     def search_knowledge_base(query: str) -> dict:
         """

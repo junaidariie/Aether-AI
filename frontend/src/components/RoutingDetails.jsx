@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Route, Loader2, CheckCircle2, XCircle, ChevronDown } from 'lucide-react';
 
 const displayModel = (model) => model
-  ?.replace('xkiro:meta/muse-ember-1.1:free', 'Muse Ember 1.1 (Free)')
-  ?.replace('xkiro:qwen/qwen3.8-max:free', 'Qwen3.8 Max (Free)') || model;
+  ?.replace('groq:openai/gpt-oss-20b', 'GPT-OSS 20B')
+  ?.replace('groq:openai/gpt-oss-120b', 'GPT-OSS 120B') || model;
 
 export default function RoutingDetails({ routing, status }) {
   const [open, setOpen] = useState(false);

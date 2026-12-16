@@ -1,8 +1,6 @@
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from '../utils/constants';
-import { uid } from '../utils/formatters';
 
 let lastError = null;
-let fallbackKnowledgeBaseUserId = '';
 export const getStorageError = () => lastError;
 
 export function readJSON(key, fallback) {
@@ -49,21 +47,6 @@ export const loadSettings = () => {
   return { ...DEFAULT_SETTINGS, ...(s && typeof s === 'object' ? s : {}) };
 };
 export const saveSettings = (settings) => writeJSON(STORAGE_KEYS.settings, settings);
-
-export function loadKnowledgeBaseUserId() {
-  const saved = readJSON(STORAGE_KEYS.knowledgeBaseUser, null);
-  if (typeof saved === 'string' && saved) return saved;
-  if (fallbackKnowledgeBaseUserId) return fallbackKnowledgeBaseUserId;
-  fallbackKnowledgeBaseUserId = uid();
-  writeJSON(STORAGE_KEYS.knowledgeBaseUser, fallbackKnowledgeBaseUserId);
-  return fallbackKnowledgeBaseUserId;
-}
-
-export function resetKnowledgeBaseUserId() {
-  fallbackKnowledgeBaseUserId = uid();
-  writeJSON(STORAGE_KEYS.knowledgeBaseUser, fallbackKnowledgeBaseUserId);
-  return fallbackKnowledgeBaseUserId;
-}
 
 /** Validate saved conversations; invalid entries are skipped, interrupted streams are marked stopped. */
 export function loadConversations(userId = '') {

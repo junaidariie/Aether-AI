@@ -28,6 +28,7 @@ export function uploadKnowledgeBasePdf(file, { onProgress, signal } = {}) {
       const progress = Math.min(100, Math.round((event.loaded / event.total) * 100));
       onProgress?.({ status: progress >= 100 ? 'indexing' : 'uploading', progress });
     };
+    xhr.upload.onload = () => onProgress?.({ status: 'indexing', progress: 100 });
     xhr.onload = () => {
       const data = xhr.response;
       if (xhr.status < 200 || xhr.status >= 300) {

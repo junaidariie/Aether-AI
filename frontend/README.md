@@ -1,6 +1,6 @@
 # Aether AI — React frontend
 
-A Gemini-inspired chat interface for the FastAPI multi-agent backend (Laya routing → supervisor → specialist agents → tools), including PDF knowledge-base management.
+A ChatGPT-style chat interface for the FastAPI multi-agent backend (Laya routing → supervisor → specialist agents → tools), including a dark responsive layout, compact navigation and settings, smooth streaming, jump-to-latest controls, compact response actions, and PDF knowledge-base management.
 
 ## 1. Prerequisites
 - Node.js 18+ and npm
@@ -36,18 +36,18 @@ uvicorn app:app --reload      # http://127.0.0.1:8000
 | Purpose | Request |
 |---|---|
 | Health | `GET /health` (polled every 30 s) |
-| Chat | `POST /api/chat/stream` `{message, thread_id, profile_name, knowledge_base_available, knowledge_base_user_id}` → SSE |
+| Chat | `POST /api/chat/stream` `{message, thread_id, profile_name, knowledge_base_available}` → SSE (bearer token required) |
 | Speech-to-text | `POST /stt` multipart, file field **`file_path`**, query `translation`, `language_detection` → `{segments: [...], detected_language?, translated?}` |
 | Text-to-speech | `POST /tts` `{text, voice, rate: "+25%", volume: "+0%"}` → `audio/mpeg` |
 | Voices | `GET /tts/available_voices` → `{Voices: [{Voice, Gender}]}` |
-| Knowledge-base documents | `GET /api/knowledge-base/documents` with `X-Knowledge-Base-User` → this browser profile's indexed PDFs |
-| Upload PDFs | `POST /api/knowledge-base/upload` with `X-Knowledge-Base-User`, multipart field **`files`** (PDFs up to 20 MB each), with browser upload progress |
-| Remove one PDF | `DELETE /api/knowledge-base/documents/{document_id}` with `X-Knowledge-Base-User` |
+| Knowledge-base documents | `GET /api/knowledge-base/documents` (bearer token required) → the authenticated user's indexed PDFs |
+| Upload PDFs | `POST /api/knowledge-base/upload` (bearer token; multipart field **`files`**, PDFs up to 20 MB each) → per-file indexing results and browser upload progress |
+| Remove one PDF | `DELETE /api/knowledge-base/documents/{document_id}` (bearer token required) |
 
 These contracts come from `app.py`, `stt_service/router.py`, `tts_service/router.py`, and `backend/rag_routers/documents.py`.
 
 ## 7. How SSE streaming works
-`EventSource` cannot send a POST body, so `src/services/chatService.js` uses `fetch()` and reads `response.body` with a `ReadableStream` reader. `src/utils/parseSSE.js` buffers decoded text (UTF-8 safe), splits on blank lines, joins multi-line `data:` fields, and parses JSON per event. Parsing errors never crash the chat. An `AbortController` cancels the request (Stop button, switching conversations).
+`EventSource` cannot send a POST body, so `src/services/chatService.js` uses `fetch()` and reads `response.body` with a `ReadableStream` reader. `src/utils/parseSSE.js` buffers decoded text (UTF-8 safe), splits on blank lines, joins multi-line `data:` fields, and parses JSON per event. Parsing errors never crash the chat. Small token events are batched before updating React, and the chat follows new output unless the user scrolls away; a jump-to-latest control is available when needed. An `AbortController` cancels the request (Stop button, switching conversations).
 
 Events handled: `routing`, `status`, `agent`, `tool`, `token`, `tool_result`, `done`, `error`. The reducer (`applyEvent` in `src/hooks/useChat.js`) updates only the assistant message that owns the stream, so events can never attach to another conversation. If the stream closes without `done`/`error`, the message is marked as an error and the partial text is kept. The frontend never re-invokes the model to recover a stream.
 
@@ -57,8 +57,8 @@ Events handled: `routing`, `status`, `agent`, `tool`, `token`, `tool_result`, `d
 - Settings → Technical shows whether each service responds.
 
 ## 9. Known limitations
-- **No authentication.** Knowledge-base documents are partitioned by a random ID stored in local storage for each browser profile. This prevents accidental cross-profile listing, retrieval, and deletion, but is not an authentication boundary: users who can modify requests can impersonate another profile. Add authenticated server-side identities before treating uploaded documents as private in a multi-user deployment.
-- **Knowledge-base listing is on demand.** Opening the plus menu does not fetch document data. Clicking Add PDFs (or Refresh) loads the current browser profile's library; uploaded files are indexed under that profile ID.
+- **Authenticated document scope.** Chat and knowledge-base endpoints use bearer-token authentication; the backend scopes document operations and retrieval to the authenticated user ID.
+- **Knowledge-base status.** Opening the PDF library loads its documents the first time. Uploads show progress, indexing, success, or failure; completed upload status remains visible until dismissed.
 - **History display is local.** The backend persists conversation state in SQLite, while the browser stores the displayed chat history locally.
 - **Tool outputs arrive after the answer.** The backend buffers `tool_result` events until the graph finishes, so tool cards show "Running/Completed" live and their output appears at the end.
 - **Agent "Completed" is inferred.** The backend only emits agent `working` events (once per agent); agents are shown as completed when `done` arrives and as failed on `error`. Tool events do not say which agent called them, so tools are listed in arrival order rather than nested under agents.

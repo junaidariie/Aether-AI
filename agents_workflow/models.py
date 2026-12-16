@@ -1,51 +1,24 @@
 import os
-import random
-from dataclasses import dataclass
-from typing import Literal
 
 from langchain_core.language_models import BaseChatModel
 from langchain_groq import ChatGroq
-from langchain_openai import ChatOpenAI
 
 
-Provider = Literal["groq", "xkiro"]
-
-
-@dataclass(frozen=True)
-class ModelOption:
-    provider: Provider
-    model: str
-
-    @property
-    def model_id(self) -> str:
-        return f"{self.provider}:{self.model}"
-
-
-MODEL_POOLS: dict[str, tuple[ModelOption, ...]] = {
-    "simple": (
-        ModelOption("groq", "openai/gpt-oss-20b"),
-        ModelOption("xkiro", "meta/muse-ember-1.1:free"),
-    ),
-    "complex": (
-        ModelOption("groq", "openai/gpt-oss-120b"),
-        ModelOption("xkiro", "qwen/qwen3.8-max:free"),
-    ),
+TASK_MODELS = {
+    "simple": "openai/gpt-oss-20b",
+    "complex": "openai/gpt-oss-120b",
 }
 
-_MODELS_BY_ID = {
-    option.model_id: option
-    for pool in MODEL_POOLS.values()
-    for option in pool
-}
+SUPPORTED_MODELS = frozenset(TASK_MODELS.values())
 
 
-def select_model(task: str) -> ModelOption:
-    """Choose one provider/model uniformly from the pool for this task."""
+def model_for_task(task: str) -> str:
+    """Return the fixed Groq model assigned to a request complexity."""
     try:
-        pool = MODEL_POOLS[task]
+        model = TASK_MODELS[task]
     except KeyError as exc:
         raise ValueError(f"Unsupported task complexity: {task!r}") from exc
-    return random.choice(pool)
+    return f"groq:{model}"
 
 
 def _required_api_key(variable_name: str) -> str:
@@ -59,27 +32,17 @@ def _required_api_key(variable_name: str) -> str:
 
 
 def create_chat_model(model_id: str, temperature: float = 0.0) -> BaseChatModel:
-    """Create a LangChain chat model from a provider-qualified ID."""
-    option = _MODELS_BY_ID.get(model_id)
-    if option is None and ":" not in model_id:
-        option = ModelOption("groq", model_id)
-    if option is None:
-        raise ValueError(f"Unknown provider/model ID: {model_id!r}")
+    """Create a LangChain chat model from one of the supported Groq model IDs."""
+    provider, separator, model = model_id.partition(":")
+    if separator and provider != "groq":
+        raise ValueError(f"Unsupported model provider: {provider!r}")
+    if not separator:
+        model = model_id
+    if model not in SUPPORTED_MODELS:
+        raise ValueError(f"Unknown Groq model ID: {model!r}")
 
-    if option.provider == "groq":
-        return ChatGroq(
-            model=option.model,
-            api_key=_required_api_key("GROQ_API_KEY"),
-            temperature=temperature,
-        )
-
-    if option.provider == "xkiro":
-        return ChatOpenAI(
-            model=option.model,
-            api_key=_required_api_key("XKIRO_API_KEY"),
-            base_url="https://api.xkiro.com/v1",
-            temperature=temperature,
-            streaming=True,
-        )
-
-    raise ValueError(f"Unsupported provider: {option.provider!r}")
+    return ChatGroq(
+        model=model,
+        api_key=_required_api_key("GROQ_API_KEY"),
+        temperature=temperature,
+    )

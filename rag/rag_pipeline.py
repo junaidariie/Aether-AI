@@ -173,28 +173,23 @@ class RagPipeline:
     @traceable(name="_split_docs", run_type="chain")
     def _split_docs(self, docs, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP):
         """Recursive splitting (paragraph > line > sentence > clause > word), sized in tokens."""
-        try:
-            logger.info("Splitting documents into chunks...")
+        logger.info("Splitting documents into chunks...")
 
-            splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
-                self.tokenizer,
-                chunk_size=chunk_size,
-                chunk_overlap=chunk_overlap,
-                separators=SEPARATORS,
-                keep_separator="end",
-            )
+        splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
+            self.tokenizer,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            separators=SEPARATORS,
+            keep_separator="end",
+        )
 
-            chunks = [
-                chunk for chunk in splitter.split_documents(docs)
-                if len(chunk.page_content.strip()) >= MIN_CHUNK_CHARS
-            ]
+        chunks = [
+            chunk for chunk in splitter.split_documents(docs)
+            if len(chunk.page_content.strip()) >= MIN_CHUNK_CHARS
+        ]
 
-            logger.info(f"Generated {len(chunks)} chunks.")
-            return chunks
-
-        except Exception:
-            logger.exception("Error splitting documents.")
-            return []
+        logger.info(f"Generated {len(chunks)} chunks.")
+        return chunks
 
     @traceable(name="_add_docs", run_type="chain")
     def _add_docs(self, split_docs):
@@ -232,11 +227,13 @@ class RagPipeline:
         try:
             # ---------- Dense ----------
             dense_docs = []
+            retrieval_errors = []
             try:
                 dense_docs = self._dense_retriever(owner_id, k=dense_k).invoke(query)
                 logger.info(f"Dense retrieval returned {len(dense_docs)} documents.")
-            except Exception:
+            except Exception as exc:
                 logger.exception("Dense retrieval failed.")
+                retrieval_errors.append(exc)
 
             # ---------- BM25 ----------
             bm25_docs = []
@@ -246,8 +243,19 @@ class RagPipeline:
                     bm25.k = sparse_k
                     bm25_docs = bm25.invoke(query)
                     logger.info(f"BM25 retrieval returned {len(bm25_docs)} documents.")
-            except Exception:
+            except Exception as exc:
                 logger.exception("BM25 retrieval failed.")
+                retrieval_errors.append(exc)
+
+            if (
+                retrieval_errors
+                and not dense_docs
+                and not bm25_docs
+                and self._owner_docs.get(owner_id)
+            ):
+                raise RuntimeError(
+                    "Knowledge-base retrieval returned no results after a retrieval error."
+                ) from retrieval_errors[0]
 
             # ---------- Reciprocal Rank Fusion ----------
             fused = {}
@@ -286,7 +294,7 @@ class RagPipeline:
 
         except Exception:
             logger.exception("Error during hybrid retrieval.")
-            return []
+            raise
 
     @traceable(name="rag_cross_encoder_reranking", run_type="chain", tags=["rag", "reranking"], metadata={"component": "rag_pipeline", "stage": "reranking"})
     def _rerank(
@@ -299,37 +307,32 @@ class RagPipeline:
         if not docs:
             return []
 
-        try:
-            logger.info(f"Reranking {len(docs)} documents using CrossEncoder...")
+        logger.info(f"Reranking {len(docs)} documents using CrossEncoder...")
 
-            pairs = [(query, doc.page_content) for doc in docs]
+        pairs = [(query, doc.page_content) for doc in docs]
 
-            # Raw logits: predict() would otherwise apply its own sigmoid by default,
-            # and we apply one ourselves below (double sigmoid squashes the scores).
-            raw_scores = self.cross_encoder.predict(
-                pairs, activation_fn=torch.nn.Identity()
-            )
+        # Raw logits: predict() would otherwise apply its own sigmoid by default,
+        # and we apply one ourselves below (double sigmoid squashes the scores).
+        raw_scores = self.cross_encoder.predict(
+            pairs, activation_fn=torch.nn.Identity()
+        )
 
-            scored = []
-            for raw, doc in zip(raw_scores, docs):
-                raw = float(raw)
-                doc.metadata["rerank_raw_score"] = round(raw, 6)
-                doc.metadata["rerank_score"] = round(_sigmoid(raw), 4)
-                scored.append((raw, doc))
+        scored = []
+        for raw, doc in zip(raw_scores, docs):
+            raw = float(raw)
+            doc.metadata["rerank_raw_score"] = round(raw, 6)
+            doc.metadata["rerank_score"] = round(_sigmoid(raw), 4)
+            scored.append((raw, doc))
 
-            scored.sort(key=lambda x: x[0], reverse=True)
+        scored.sort(key=lambda x: x[0], reverse=True)
 
-            final = [
-                doc for _, doc in scored[:top_k]
-                if doc.metadata["rerank_score"] >= min_score
-            ]
+        final = [
+            doc for _, doc in scored[:top_k]
+            if doc.metadata["rerank_score"] >= min_score
+        ]
 
-            logger.info(f"Reranking done. Returning {len(final)} documents.")
-            return final
-
-        except Exception:
-            logger.exception("Error during CrossEncoder reranking.")
-            return docs[:top_k]
+        logger.info(f"Reranking done. Returning {len(final)} documents.")
+        return final
 
     # ==========================================
     # PUBLIC INTERFACES
@@ -418,10 +421,21 @@ class RagPipeline:
 
     @traceable(name="list_documents", run_type="chain")
     def list_documents(self, owner_id: str) -> list[dict]:
-        """Return unique uploaded documents and their indexed chunk counts."""
-        documents = {}
-
+        """Return uploaded documents, including chunks not yet visible in the index."""
+        chunks_by_id = {}
         for metadata in self._iter_owner_vectors(owner_id):
+            vector_id = metadata.get("vector_id")
+            key = ("vector", str(vector_id)) if vector_id is not None else ("indexed", len(chunks_by_id))
+            chunks_by_id[key] = metadata
+
+        for doc in self._owner_docs.get(owner_id, []):
+            metadata = doc.metadata
+            vector_id = metadata.get("vector_id")
+            key = ("vector", str(vector_id)) if vector_id is not None else ("cached", len(chunks_by_id))
+            chunks_by_id.setdefault(key, metadata)
+
+        documents = {}
+        for metadata in chunks_by_id.values():
             document_id = metadata.get("document_id")
             if not document_id:
                 continue
@@ -493,6 +507,7 @@ class RagPipeline:
         }
 
         try:
+            empty["has_documents"] = bool(self._get_owner_docs(owner_id))
             logger.info(f"Processing retrieval query: '{query}'")
 
             candidate_docs = self._hybrid_retrieve(
@@ -542,4 +557,8 @@ class RagPipeline:
         except Exception:
             logger.exception("Error during retrieval.")
 
-            return {**empty, "success": False}
+            return {
+                **empty,
+                "success": False,
+                "reason": "Knowledge-base retrieval failed. Check the backend logs for details.",
+            }
