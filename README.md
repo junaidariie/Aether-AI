@@ -71,10 +71,10 @@ The knowledge-base agent is designed to preserve document source names and page 
 
 The configured models are general-purpose language models; none is represented as a lawyer, legal expert, or legally fine-tuned model. Laya chooses task complexity, then `select_model` chooses uniformly at random from that pool:
 
-| Task pool | Groq | XKIRO (OpenAI-compatible API) | Google Gemini |
+| Task pool | Groq | Google Gemini |
 |---|---|---|---|
-| Simple | `openai/gpt-oss-20b` | `qwen/qwen3.8-omni-flash:free` | `gemini-3.5-flash-lite` |
-| Complex | `openai/gpt-oss-120b` | `mistralai/mistral-medium-3.5` | `gemini-3.8-flash` |
+| Simple | `openai/gpt-oss-20b` | `gemini-2.0-flash` |
+| Complex | `openai/gpt-oss-120b` | `gemini-2.5-flash` |
 
 The selected provider must have its API key configured. Because selection is random within a pool, either configure all providers in each pool you use or edit `MODEL_POOLS` in [agents_workflow/models.py](./agents_workflow/models.py) to include only providers you have enabled. Model IDs and provider availability can change; check the providers' current documentation.
 
@@ -94,7 +94,7 @@ The BM25 document cache is held in backend-process memory; dense vectors are sto
 - **Frontend:** React 18, Vite, JavaScript, and CSS.
 - **API:** Python 3.11+, FastAPI, and Uvicorn.
 - **Agent orchestration:** Laya, LangChain, and LangGraph.
-- **Model providers:** Groq, XKIRO, and Google Gemini.
+- **Model providers:** Groq and Google Gemini.
 - **Document processing and retrieval:** PyPDF, Hugging Face sentence-transformer embeddings and CrossEncoder reranking, BM25, and Pinecone.
 - **Speech:** Faster-Whisper (`base`, CPU/int8 configuration) for speech-to-text and Edge TTS for read-aloud audio.
 - **Deployment:** Docker backend on Hugging Face Spaces; static React frontend on Vercel.
@@ -180,12 +180,15 @@ Set backend values in a local root `.env` file or your hosting provider's secret
 | Variable | Used for | Required |
 |---|---|---|
 | `GROQ_API_KEY` | Groq model requests | When a Groq model is selected |
-| `XKIRO_API_KEY` | XKIRO model requests | When an XKIRO model is selected |
 | `GOOGLE_API_KEY` | Gemini model requests | When a Gemini model is selected |
 | `PINECONE_API_KEY` | PDF vector storage and retrieval | For knowledge-base features |
 | `TAVILY_API_KEY` | Tavily web search | Optional; DuckDuckGo search is also available |
 | `UNSPLASH_ACCESS_KEY` | Unsplash image search | Optional |
 | `NEWS_API_KEY` | News search and headlines | Optional |
+| `LANGCHAIN_TRACING_V2` | Enable LangSmith tracing | Optional |
+| `LANGCHAIN_API_KEY` | LangSmith authentication | Required when tracing is enabled |
+| `LANGCHAIN_PROJECT` | LangSmith project name | Optional |
+| `SQLITE_CHECKPOINT_PATH` | Persistent LangGraph checkpoint database | Optional; defaults to `data/aether_checkpoints.sqlite` |
 
 The frontend's `VITE_API_BASE_URL` is a public backend URL, not a secret. The repository's production frontend configuration points to `https://junaid17-synapseai.hf.space`; local development can point it at `http://127.0.0.1:8000`. Set the same value in Vercel's project environment settings for the production deployment.
 
@@ -231,7 +234,7 @@ The live frontend is [aether-ai-iota-sand.vercel.app](https://aether-ai-iota-san
 
 - **No authentication:** browser-profile IDs are client-provided and can be impersonated. Do not use the current deployment for confidential legal documents or other sensitive information.
 - **External providers:** model prompts, web searches, and uploaded-document retrieval may involve the configured model, search, embedding, reranking, and vector-storage services. Review their policies before sending sensitive or privileged material.
-- **Chat memory:** conversation state is held in an in-memory LangGraph checkpointer and is lost when the backend restarts. Chat history shown in the UI is stored locally in the browser; there is no durable server-side account history.
+- **Chat memory:** conversation state is stored in the SQLite LangGraph checkpointer at `SQLITE_CHECKPOINT_PATH`; the browser UI also stores its displayed history locally.
 - **PDF persistence and retrieval:** vectors are stored in Pinecone, while BM25 indexing is in process memory. A backend restart clears the BM25 cache; vectors remain in Pinecone.
 - **PDF scope:** uploads must be PDFs and are limited to 20 MB each. Text extraction may not work well for scanned/image-only documents.
 - **Legal accuracy:** no legal database, jurisdiction-specific verification, or guarantee of current law or citation accuracy is built in. Verify answers with official sources and qualified counsel.

@@ -66,13 +66,13 @@
 .hljs-comment, .hljs-quote { color: var(--hl-5); font-style: italic; }
 .hljs-variable, .hljs-tag, .hljs-name, .hljs-symbol { color: var(--hl-4); }
 
-.cursor { display: inline-block; width: 8px; height: 1.1em; background: var(--accent); border-radius: 2px; animation: blink 1s steps(1) infinite; margin-top: -4px; }
 .note { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 0.875rem; margin: 0; }
 .error-box { display: flex; gap: var(--s3); padding: 12px 14px; border-radius: var(--r-md); background: var(--danger-bg); color: var(--danger); }
 .error-box p { margin: 4px 0 0; color: var(--text-2); }
 .error-box svg { flex-shrink: 0; margin-top: 2px; }
 
-.message-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; min-width: 0; margin-left: -8px; }
+.message-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; min-width: 0; max-width: 100%; margin-left: -8px; overflow-x: auto; scrollbar-width: none; }
+.message-actions::-webkit-scrollbar { display: none; }
 .action-btn { width: 32px; height: 32px; min-width: 32px; min-height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
 .action-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .action-btn.active, .action-btn[aria-pressed='true'] { color: var(--accent); }

@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import { Copy, Check, RefreshCw, ListChecks, Cpu } from 'lucide-react';
 import AudioControls from './AudioControls';
+import SourceCards from './SourceCards';
 
-export default function MessageActions({ message, tts, canRegenerate, onRegenerate, onSpeak, showProgress, onToggleProgress }) {
+const displayModel = (model) => model
+  ?.replace('groq:openai/gpt-oss-20b', 'GPT-OSS 20B')
+  ?.replace('groq:openai/gpt-oss-120b', 'GPT-OSS 120B')
+  ?.replace('xkiro:meta/muse-ember-1.1:free', 'Muse Ember 1.1 (Free)')
+  ?.replace('xkiro:qwen/qwen3.8-max:free', 'Qwen3.8 Max (Free)') || model;
+
+export default function MessageActions({ message, tts, canRegenerate, onRegenerate, onSpeak, showProgress, onToggleProgress, timeline }) {
   const [copied, setCopied] = useState(false);
   const [showModelReason, setShowModelReason] = useState(false);
   const hasText = !!message.content;
   const routing = message.activity?.routing;
   const model = routing?.model;
+  const modelName = displayModel(model);
   const task = routing?.task;
   const reason = routing?.reason || (task
-    ? `Laya classified this as a ${task} request and selected this model based on that assessment.`
-    : 'Laya selected this model based on its understanding of your request.');
+    ? `Classified as a ${task} request and selected from the available model pool.`
+    : 'Selected automatically for this request.');
 
   const copy = async () => {
     try {
@@ -34,7 +42,6 @@ export default function MessageActions({ message, tts, canRegenerate, onRegenera
       {message.activity && (
         <button className={`action-btn progress-toggle ${showProgress ? 'active' : ''}`} onClick={onToggleProgress} aria-expanded={showProgress} aria-label={showProgress ? 'Hide progress' : 'Show progress'} title={showProgress ? 'Hide progress' : 'Show progress'}>
           <ListChecks size={16} />
-          <span>{showProgress ? 'Hide progress' : 'Show progress'}</span>
         </button>
       )}
       {model && (
@@ -44,15 +51,15 @@ export default function MessageActions({ message, tts, canRegenerate, onRegenera
             className="model-label"
             onClick={() => setShowModelReason((visible) => !visible)}
             aria-expanded={showModelReason}
-            aria-label={`Model used: ${model}. Show why Laya chose it.`}
-            title="Show why Laya chose this model"
+            aria-label={`Model used: ${model}. Show selection details.`}
+            title={modelName}
           >
             <Cpu size={14} aria-hidden="true" />
-            <span>{model}</span>
+            <span>{modelName}</span>
           </button>
           {showModelReason && (
             <span className="model-reason" role="note">
-              <strong>Laya chose this model</strong>
+              <strong>{modelName}</strong>
               {task && <span>Request type: {task}</span>}
               <span>{reason}</span>
             </span>
@@ -60,6 +67,7 @@ export default function MessageActions({ message, tts, canRegenerate, onRegenera
         </span>
       )}
       {hasText && <AudioControls messageId={message.id} tts={tts} onSpeak={onSpeak} />}
+      {timeline && <SourceCards timeline={timeline} />}
     </div>
   );
 }

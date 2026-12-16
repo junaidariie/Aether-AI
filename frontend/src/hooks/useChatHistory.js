@@ -5,7 +5,7 @@ import { uid, titleFromMessage } from '../utils/formatters';
 
 const makeConversation = () => ({
   id: uid(),
-  threadId: uid(), // separate backend thread id, one per conversation
+  threadId: uid(),
   title: 'New chat',
   pinned: false,
   createdAt: Date.now(),
@@ -13,17 +13,26 @@ const makeConversation = () => ({
   messages: [],
 });
 
-export function useChatHistory({ saveLocally }) {
+export function useChatHistory({ saveLocally, userId = '' }) {
+  const activeKey = userId ? `${STORAGE_KEYS.activeId}:${userId}` : STORAGE_KEYS.activeId;
+
   const [conversations, setConversations] = useState(() => {
-    const saved = loadConversations();
+    const saved = loadConversations(userId);
     return saved.length ? saved : [];
   });
-  const [activeId, setActiveId] = useState(() => {
-    const id = readJSON(STORAGE_KEYS.activeId, null);
-    return id;
-  });
+  const [activeId, setActiveId] = useState(() => readJSON(activeKey, null));
   const [storageError, setStorageError] = useState(getStorageError());
   const timer = useRef(null);
+
+  // When userId changes (login/logout), reload conversations for that user.
+  const userIdRef = useRef(userId);
+  useEffect(() => {
+    if (userIdRef.current === userId) return;
+    userIdRef.current = userId;
+    const saved = loadConversations(userId);
+    setConversations(saved.length ? saved : []);
+    setActiveId(readJSON(activeKey, null));
+  }, [userId, activeKey]);
 
   // Ensure there is always an active (possibly empty) conversation.
   useEffect(() => {
@@ -35,18 +44,18 @@ export function useChatHistory({ saveLocally }) {
     }
   }, [activeId, conversations]);
 
-  // Debounced persistence (streaming updates are frequent).
+  // Debounced persistence.
   useEffect(() => {
     if (!saveLocally) return undefined;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const toSave = conversations.filter((c) => c.messages.length > 0);
-      saveConversations(toSave);
-      writeJSON(STORAGE_KEYS.activeId, activeId);
+      saveConversations(toSave, userId);
+      writeJSON(activeKey, activeId);
       setStorageError(getStorageError());
     }, 400);
     return () => clearTimeout(timer.current);
-  }, [conversations, activeId, saveLocally]);
+  }, [conversations, activeId, saveLocally, userId, activeKey]);
 
   const active = conversations.find((c) => c.id === activeId) || null;
 
@@ -83,8 +92,8 @@ export function useChatHistory({ saveLocally }) {
   const clearAll = useCallback(() => {
     setConversations([]);
     setActiveId(null);
-    writeJSON(STORAGE_KEYS.conversations, []);
-  }, []);
+    saveConversations([], userId);
+  }, [userId]);
 
   const addTurn = useCallback((convId, userMsg, assistantMsg, { replaceFromIndex } = {}) => {
     update(convId, (c) => {

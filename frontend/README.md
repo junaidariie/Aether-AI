@@ -59,7 +59,7 @@ Events handled: `routing`, `status`, `agent`, `tool`, `token`, `tool_result`, `d
 ## 9. Known limitations
 - **No authentication.** Knowledge-base documents are partitioned by a random ID stored in local storage for each browser profile. This prevents accidental cross-profile listing, retrieval, and deletion, but is not an authentication boundary: users who can modify requests can impersonate another profile. Add authenticated server-side identities before treating uploaded documents as private in a multi-user deployment.
 - **Knowledge-base listing is on demand.** Opening the plus menu does not fetch document data. Clicking Add PDFs (or Refresh) loads the current browser profile's library; uploaded files are indexed under that profile ID.
-- **History is local.** The backend has no history endpoint and keeps state in memory (`MemorySaver`). After a backend restart your saved chats still appear, but the assistant no longer remembers them.
+- **History display is local.** The backend persists conversation state in SQLite, while the browser stores the displayed chat history locally.
 - **Tool outputs arrive after the answer.** The backend buffers `tool_result` events until the graph finishes, so tool cards show "Running/Completed" live and their output appears at the end.
 - **Agent "Completed" is inferred.** The backend only emits agent `working` events (once per agent); agents are shown as completed when `done` arrives and as failed on `error`. Tool events do not say which agent called them, so tools are listed in arrival order rather than nested under agents.
 - **Regenerate** re-sends the previous user message on the same `thread_id`; the backend will have both attempts in its memory.

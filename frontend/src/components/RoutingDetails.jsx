@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Route, Loader2, CheckCircle2, XCircle, ChevronDown } from 'lucide-react';
 
+const displayModel = (model) => model
+  ?.replace('xkiro:meta/muse-ember-1.1:free', 'Muse Ember 1.1 (Free)')
+  ?.replace('xkiro:qwen/qwen3.8-max:free', 'Qwen3.8 Max (Free)') || model;
+
 export default function RoutingDetails({ routing, status }) {
   const [open, setOpen] = useState(false);
   const label = status === 'done' ? 'Routing complete' : status === 'error' ? 'Routing failed' : 'Routing in progress';
@@ -15,7 +19,7 @@ export default function RoutingDetails({ routing, status }) {
       </div>
       {routing && (
         <dl className="kv">
-          <dt>Selected model</dt><dd><code>{routing.model || 'Unknown'}</code></dd>
+          <dt>Selected model</dt><dd><strong>{displayModel(routing.model) || 'Unknown'}</strong></dd>
         </dl>
       )}
       {routing && (routing.confidence != null || routing.reason) && (

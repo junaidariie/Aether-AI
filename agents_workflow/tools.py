@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from ddgs import DDGS
 from dotenv import load_dotenv
 from langchain_core.tools import tool
+from langsmith import traceable
 from tavily import TavilyClient
 
 from functools import lru_cache
@@ -23,6 +24,7 @@ HEADERS = {"User-Agent": "AgenticChatbot/1.0"}
 # ==================== WEB SEARCH ====================
 
 @tool
+@traceable(name="web_search_tavily", run_type="tool", tags=["tool", "web"], metadata={"tool": "web_search_tavily"})
 def web_search_tavily(query: str, max_results: int = 5) -> str:
     """Search the web using Tavily. Requires TAVILY_API_KEY."""
     key = os.getenv("TAVILY_API_KEY")
@@ -45,6 +47,7 @@ def web_search_tavily(query: str, max_results: int = 5) -> str:
 
 
 @tool
+@traceable(name="web_search_free", run_type="tool", tags=["tool", "web"], metadata={"tool": "web_search_free"})
 def web_search_free(query: str, max_results: int = 5) -> str:
     """Search the web using DuckDuckGo. No API key required."""
     try:
@@ -58,6 +61,7 @@ def web_search_free(query: str, max_results: int = 5) -> str:
 
 
 @tool
+@traceable(name="wikipedia_search", run_type="tool", tags=["tool", "web"], metadata={"tool": "wikipedia_search"})
 def wikipedia_search(query: str, max_results: int = 5) -> str:
     """Search Wikipedia pages using DuckDuckGo."""
     try:
@@ -74,6 +78,7 @@ def wikipedia_search(query: str, max_results: int = 5) -> str:
 
 
 @tool
+@traceable(name="fetch_webpage", run_type="tool", tags=["tool", "web"], metadata={"tool": "fetch_webpage"})
 def fetch_webpage(url: str, max_chars: int = 8000) -> str:
     """Get readable text from a public webpage."""
     parsed = urlparse(url)
@@ -98,6 +103,7 @@ def fetch_webpage(url: str, max_chars: int = 8000) -> str:
 # ==================== IMAGE SEARCH ====================
 
 @tool
+@traceable(name="image_search_unsplash", run_type="tool", tags=["tool", "image"], metadata={"tool": "image_search_unsplash"})
 def image_search_unsplash(query: str, per_page: int = 5) -> str:
     """Search Unsplash photos. Requires UNSPLASH_ACCESS_KEY."""
     key = os.getenv("UNSPLASH_ACCESS_KEY")
@@ -126,6 +132,7 @@ def image_search_unsplash(query: str, per_page: int = 5) -> str:
 
 
 @tool
+@traceable(name="image_search_free", run_type="tool", tags=["tool", "image"], metadata={"tool": "image_search_free"})
 def image_search_free(query: str, max_results: int = 5) -> str:
     """Search images using DuckDuckGo. Check usage rights before reuse."""
     try:
@@ -141,6 +148,7 @@ def image_search_free(query: str, max_results: int = 5) -> str:
 # ==================== NEWS ====================
 
 @tool
+@traceable(name="search_news", run_type="tool", tags=["tool", "news"], metadata={"tool": "search_news"})
 def search_news(query: str, page_size: int = 5, language: str = "en") -> str:
     """Search recent news. Requires NEWS_API_KEY."""
     key = os.getenv("NEWS_API_KEY")
@@ -171,6 +179,7 @@ def search_news(query: str, page_size: int = 5, language: str = "en") -> str:
 
 
 @tool
+@traceable(name="get_top_headlines", run_type="tool", tags=["tool", "news"], metadata={"tool": "get_top_headlines"})
 def get_top_headlines(country: str = "in", category: str = "technology",
                       page_size: int = 5) -> str:
     """Get top news headlines. Requires NEWS_API_KEY."""
@@ -216,6 +225,7 @@ def find_location(location: str):
 
 
 @tool
+@traceable(name="get_current_weather", run_type="tool", tags=["tool", "weather"], metadata={"tool": "get_current_weather"})
 def get_current_weather(location: str) -> str:
     """Get current weather for a city or place."""
     try:
@@ -249,6 +259,7 @@ def get_current_weather(location: str) -> str:
 
 
 @tool
+@traceable(name="get_weather_forecast", run_type="tool", tags=["tool", "weather"], metadata={"tool": "get_weather_forecast"})
 def get_weather_forecast(location: str, days: int = 3) -> str:
     """Get a daily weather forecast for a city or place."""
     try:
@@ -283,6 +294,7 @@ def get_weather_forecast(location: str, days: int = 3) -> str:
 # ==================== UTILITIES ====================
 
 @tool
+@traceable(name="calculator", run_type="tool", tags=["tool", "utility"], metadata={"tool": "calculator"})
 def calculator(expression: str) -> str:
     """Calculate basic arithmetic such as (25 * 4) + 10."""
 
@@ -327,12 +339,14 @@ def calculator(expression: str) -> str:
         return f"Calculation failed: {e}"
 
 @tool
+@traceable(name="get_current_datetime", run_type="tool", tags=["tool", "utility"], metadata={"tool": "get_current_datetime"})
 def get_current_datetime() -> str:
     """Get the current date and time on the machine running the app."""
     return datetime.now().astimezone().isoformat()
 
 
 @tool
+@traceable(name="convert_units", run_type="tool", tags=["tool", "utility"], metadata={"tool": "convert_units"})
 def convert_units(value: float, from_unit: str, to_unit: str) -> str:
     """Convert length, mass, or temperature units."""
     source, target = from_unit.lower().strip(), to_unit.lower().strip()
@@ -355,6 +369,7 @@ def convert_units(value: float, from_unit: str, to_unit: str) -> str:
 # ==================== RAG ====================
 
 
+@traceable(name="rag_pipeline_initialization", run_type="chain", tags=["rag", "tool"], metadata={"component": "rag_tool"})
 @lru_cache(maxsize=1)
 def get_rag_pipeline() -> RagPipeline:
     """
@@ -366,6 +381,7 @@ def get_rag_pipeline() -> RagPipeline:
     return RagPipeline()
 
 
+@traceable(name="knowledge_base_search_tool", run_type="tool", tags=["rag", "tool"], metadata={"component": "knowledge_base_tool"})
 def _search_knowledge_base(query: str, owner_id: str) -> dict:
     if not query or not query.strip():
         return {

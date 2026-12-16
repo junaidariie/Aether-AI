@@ -1,10 +1,16 @@
+from langsmith import traceable
 import os
 import math
-import logging
+import time
 import uuid
-from pinecone import Pinecone, ServerlessSpec
+import logging
+
+import torch
 from dotenv import load_dotenv
+from pinecone import Pinecone, ServerlessSpec
+from transformers import AutoTokenizer
 from sentence_transformers import CrossEncoder
+from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_pinecone import PineconeVectorStore
 from langchain_community.retrievers import BM25Retriever
@@ -19,6 +25,28 @@ logger = logging.getLogger(__name__)
 
 INDEX_NAME = "bot"
 
+# Chunking (measured in tokens of the embedding model's tokenizer)
+CHUNK_SIZE = 256
+CHUNK_OVERLAP = 40
+MIN_CHUNK_CHARS = 30
+SEPARATORS = ["\n\n", "\n", ". ", "? ", "! ", "; ", ", ", " ", ""]
+
+# Retrieval funnel: dense(20) + BM25(20) -> RRF(25) -> cross-encoder(6) -> LLM
+DENSE_K = 20
+SPARSE_K = 20
+RRF_K = 60
+RRF_TOP_K = 25
+FINAL_TOP_K = 6
+MIN_RERANK_SCORE = 0.01
+
+
+def _sigmoid(x: float) -> float:
+    """Numerically stable sigmoid (maps a logit into 0-1; not a calibrated probability)."""
+    if x >= 0:
+        return 1 / (1 + math.exp(-x))
+    e = math.exp(x)
+    return e / (1 + e)
+
 
 class RagPipeline:
 
@@ -26,7 +54,7 @@ class RagPipeline:
         self,
         index_name=INDEX_NAME,
         embedding_model="BAAI/bge-base-en-v1.5",
-        reranker_model="cross-encoder/ms-marco-MiniLM-L-12-v2"
+        reranker_model="cross-encoder/ms-marco-MiniLM-L-12-v2",
     ):
         api_key = os.getenv("PINECONE_API_KEY")
 
@@ -35,96 +63,146 @@ class RagPipeline:
 
         self.pc = Pinecone(api_key=api_key)
         self.index_name = index_name
-        self.bm25_retriever = None
-        self.cached_docs = []
+
+        # Per-owner caches: chunks (for BM25) and the BM25 retriever built from them
+        self._owner_docs: dict[str, list[Document]] = {}
+        self._bm25: dict[str, BM25Retriever] = {}
 
         self._ensure_index()
 
         logger.info("Loading embedding model...")
         self.embeddings = HuggingFaceEmbeddings(model_name=embedding_model)
+        self.tokenizer = AutoTokenizer.from_pretrained(embedding_model)
         logger.info("Embedding model loaded successfully.")
 
-        logger.info(
-            f"Loading CrossEncoder reranker model ({reranker_model})..."
-        )
-        self.cross_encoder = CrossEncoder(reranker_model)
+        logger.info(f"Loading CrossEncoder reranker model ({reranker_model})...")
+        self.cross_encoder = CrossEncoder(reranker_model, max_length=512)
         logger.info("CrossEncoder reranker loaded successfully.")
 
+    # ==========================================
+    # INDEX / STORE HELPERS
+    # ==========================================
+
+    @traceable(name="_ensure_index", run_type="chain")
     def _ensure_index(self):
         try:
-            existing_indexes = self.pc.list_indexes().names()
-
-            if self.index_name not in existing_indexes:
+            if self.index_name not in self.pc.list_indexes().names():
                 logger.info(f"Creating Pinecone index: {self.index_name}")
 
                 self.pc.create_index(
                     name=self.index_name,
                     dimension=768,
                     metric="cosine",
-                    spec=ServerlessSpec(
-                        cloud="aws",
-                        region="us-east-1"
-                    )
+                    spec=ServerlessSpec(cloud="aws", region="us-east-1"),
                 )
 
-                logger.info("Pinecone index created successfully.")
+                while not self.pc.describe_index(self.index_name).status["ready"]:
+                    time.sleep(1)
 
+                logger.info("Pinecone index created and ready.")
             else:
-                logger.info(
-                    f"Pinecone index '{self.index_name}' already exists."
-                )
+                logger.info(f"Pinecone index '{self.index_name}' already exists.")
 
         except Exception:
             logger.exception("Error ensuring index existence.")
+            raise
 
     def _vector_store(self):
         return PineconeVectorStore(
             index=self.pc.Index(self.index_name),
-            embedding=self.embeddings
+            embedding=self.embeddings,
         )
 
+    @traceable(name="_iter_owner_vectors", run_type="chain")
+    def _iter_owner_vectors(self, owner_id: str):
+        """Yield the metadata dict of every vector belonging to one owner."""
+        index = self.pc.Index(self.index_name)
+
+        for id_batch in index.list():
+            for offset in range(0, len(id_batch), 1000):
+                response = index.fetch(ids=id_batch[offset:offset + 1000])
+                for vector in response.vectors.values():
+                    metadata = dict(vector.metadata or {})
+                    if metadata.get("owner_id") == owner_id:
+                        yield metadata
+
+    # ==========================================
+    # OWNER CACHES (BM25 SIDE)
+    # ==========================================
+
+    @traceable(name="_get_owner_docs", run_type="chain")
+    def _get_owner_docs(self, owner_id: str) -> list[Document]:
+        """Chunks for one owner; lazily rebuilt from Pinecone after a restart."""
+        if owner_id not in self._owner_docs:
+            docs = []
+            for metadata in self._iter_owner_vectors(owner_id):
+                text = metadata.pop("text", "")
+                if text.strip():
+                    docs.append(Document(page_content=text, metadata=metadata))
+            self._owner_docs[owner_id] = docs
+            logger.info(f"Loaded {len(docs)} chunks for BM25 (owner cache).")
+
+        return self._owner_docs[owner_id]
+
+    @traceable(name="_get_bm25", run_type="chain")
+    def _get_bm25(self, owner_id: str):
+        if owner_id not in self._bm25:
+            docs = self._get_owner_docs(owner_id)
+            if not docs:
+                return None
+            self._bm25[owner_id] = BM25Retriever.from_documents(docs)
+
+        return self._bm25[owner_id]
+
+    # ==========================================
+    # INGESTION HELPERS
+    # ==========================================
+
+    @traceable(name="_load_docs", run_type="chain")
     def _load_docs(self, pdf_path: str):
         try:
             logger.info(f"Loading PDF: {pdf_path}")
-
-            loader = PyPDFLoader(pdf_path)
-            documents = loader.load()
-
+            documents = PyPDFLoader(pdf_path).load()
             logger.info(f"Loaded {len(documents)} pages.")
-
             return documents
 
-        except Exception as e:
+        except Exception:
             logger.exception("Error loading PDF.")
-            raise e
+            raise
 
-    def _split_docs(self, docs, chunk_size=1000, chunk_overlap=250):
+    @traceable(name="_split_docs", run_type="chain")
+    def _split_docs(self, docs, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP):
+        """Recursive splitting (paragraph > line > sentence > clause > word), sized in tokens."""
         try:
             logger.info("Splitting documents into chunks...")
 
-            splitter = RecursiveCharacterTextSplitter(
+            splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
+                self.tokenizer,
                 chunk_size=chunk_size,
-                chunk_overlap=chunk_overlap
+                chunk_overlap=chunk_overlap,
+                separators=SEPARATORS,
+                keep_separator="end",
             )
 
-            split_documents = splitter.split_documents(docs)
+            chunks = [
+                chunk for chunk in splitter.split_documents(docs)
+                if len(chunk.page_content.strip()) >= MIN_CHUNK_CHARS
+            ]
 
-            logger.info(f"Generated {len(split_documents)} chunks.")
-
-            return split_documents
+            logger.info(f"Generated {len(chunks)} chunks.")
+            return chunks
 
         except Exception:
             logger.exception("Error splitting documents.")
             return []
 
+    @traceable(name="_add_docs", run_type="chain")
     def _add_docs(self, split_docs):
         try:
             logger.info("Uploading chunks to Pinecone...")
 
-            vectorstore = self._vector_store()
-
             ids = [doc.metadata["vector_id"] for doc in split_docs]
-            vectorstore.add_documents(split_docs, ids=ids)
+            self._vector_store().add_documents(split_docs, ids=ids)
 
             logger.info("Documents uploaded to Pinecone successfully.")
 
@@ -132,296 +210,137 @@ class RagPipeline:
             logger.exception("Error uploading documents.")
             raise
 
-    def _create_bm25(self, split_docs=None, k=10):
-        try:
-            logger.info("Creating BM25 retriever...")
+    # ==========================================
+    # RETRIEVAL
+    # ==========================================
 
-            docs = split_docs if split_docs is not None else self.cached_docs
-
-            if not docs:
-                logger.warning(
-                    "No documents available to initialize BM25 retriever."
-                )
-                return
-
-            self.bm25_retriever = BM25Retriever.from_documents(docs)
-
-            self.bm25_retriever.k = k
-
-            logger.info("BM25 retriever ready.")
-
-        except Exception:
-            logger.exception("Error creating BM25 retriever.")
-
-    def _dense_retriever(self, owner_id: str, k=10):
-        vectorstore = self._vector_store()
-
-        return vectorstore.as_retriever(
+    def _dense_retriever(self, owner_id: str, k=DENSE_K):
+        return self._vector_store().as_retriever(
             search_kwargs={"k": k, "filter": {"owner_id": owner_id}}
         )
 
+    @traceable(name="rag_hybrid_retrieval", run_type="retriever", tags=["rag", "retrieval"], metadata={"component": "rag_pipeline", "stage": "hybrid_retrieval"})
     def _hybrid_retrieve(
         self,
         query: str,
         owner_id: str,
-        dense_k=10,
-        sparse_k=10,
-        rrf_k=60,
-        rrf_top_k=15
+        dense_k=DENSE_K,
+        sparse_k=SPARSE_K,
+        rrf_k=RRF_K,
+        rrf_top_k=RRF_TOP_K,
     ):
         try:
-
-            # ==========================================
-            # DENSE RETRIEVAL
-            # ==========================================
-
+            # ---------- Dense ----------
             dense_docs = []
-
             try:
-                dense_docs = self._dense_retriever(
-                    owner_id=owner_id,
-                    k=dense_k
-                ).invoke(query)
-
-                logger.info(
-                    f"Dense retrieval returned {len(dense_docs)} documents."
-                )
-
+                dense_docs = self._dense_retriever(owner_id, k=dense_k).invoke(query)
+                logger.info(f"Dense retrieval returned {len(dense_docs)} documents.")
             except Exception:
-                logger.warning(
-                    "Dense retrieval failed or unavailable."
-                )
+                logger.exception("Dense retrieval failed.")
 
-            # ==========================================
-            # BM25 RETRIEVAL
-            # ==========================================
-
+            # ---------- BM25 ----------
             bm25_docs = []
+            try:
+                bm25 = self._get_bm25(owner_id)
+                if bm25:
+                    bm25.k = sparse_k
+                    bm25_docs = bm25.invoke(query)
+                    logger.info(f"BM25 retrieval returned {len(bm25_docs)} documents.")
+            except Exception:
+                logger.exception("BM25 retrieval failed.")
 
-            owner_docs = [
-                doc for doc in self.cached_docs
-                if doc.metadata.get("owner_id") == owner_id
-            ]
-            owner_retriever = (
-                BM25Retriever.from_documents(owner_docs)
-                if owner_docs
-                else None
-            )
+            # ---------- Reciprocal Rank Fusion ----------
+            fused = {}
 
-            if owner_retriever:
+            for source_name, docs in (("dense", dense_docs), ("bm25", bm25_docs)):
+                for rank, doc in enumerate(docs, start=1):
+                    key = doc.metadata.get("vector_id") or doc.page_content.strip()
 
-                try:
-                    owner_retriever.k = sparse_k
-
-                    bm25_docs = owner_retriever.invoke(query)
-
-                    logger.info(
-                        f"BM25 retrieval returned {len(bm25_docs)} documents."
+                    entry = fused.setdefault(
+                        key, {"doc": doc, "score": 0.0, "ranks": {}}
                     )
+                    entry["score"] += 1 / (rrf_k + rank)
+                    entry["ranks"][source_name] = rank
 
-                except Exception:
-                    logger.warning(
-                        "BM25 retrieval execution failed."
-                    )
-
-            # ==========================================
-            # RECIPROCAL RANK FUSION
-            # ==========================================
-
-            rrf_scores = {}
-            document_map = {}
-            retrieval_sources = {}
-            retrieval_ranks = {}
-
-            # ------------------------------------------
-            # Dense ranking contribution
-            # ------------------------------------------
-
-            for rank, doc in enumerate(dense_docs, start=1):
-
-                doc_text = doc.page_content.strip()
-
-                if doc_text not in document_map:
-                    document_map[doc_text] = doc
-
-                if doc_text not in rrf_scores:
-                    rrf_scores[doc_text] = 0.0
-
-                if doc_text not in retrieval_sources:
-                    retrieval_sources[doc_text] = []
-
-                if doc_text not in retrieval_ranks:
-                    retrieval_ranks[doc_text] = {}
-
-                rrf_scores[doc_text] += 1 / (rrf_k + rank)
-
-                if "dense" not in retrieval_sources[doc_text]:
-                    retrieval_sources[doc_text].append("dense")
-
-                retrieval_ranks[doc_text]["dense"] = rank
-
-            # ------------------------------------------
-            # BM25 ranking contribution
-            # ------------------------------------------
-
-            for rank, doc in enumerate(bm25_docs, start=1):
-
-                doc_text = doc.page_content.strip()
-
-                if doc_text not in document_map:
-                    document_map[doc_text] = doc
-
-                if doc_text not in rrf_scores:
-                    rrf_scores[doc_text] = 0.0
-
-                if doc_text not in retrieval_sources:
-                    retrieval_sources[doc_text] = []
-
-                if doc_text not in retrieval_ranks:
-                    retrieval_ranks[doc_text] = {}
-
-                rrf_scores[doc_text] += 1 / (rrf_k + rank)
-
-                if "bm25" not in retrieval_sources[doc_text]:
-                    retrieval_sources[doc_text].append("bm25")
-
-                retrieval_ranks[doc_text]["bm25"] = rank
-
-            # ------------------------------------------
-            # Sort documents using RRF score
-            # ------------------------------------------
-
-            ranked_documents = sorted(
-                rrf_scores.items(),
-                key=lambda x: x[1],
-                reverse=True
-            )
+            ranked = sorted(fused.values(), key=lambda e: e["score"], reverse=True)
 
             fused_docs = []
-
-            for doc_text, rrf_score in ranked_documents[:rrf_top_k]:
-
-                doc = document_map[doc_text]
-
-                doc.metadata["rrf_score"] = round(
-                    float(rrf_score),
-                    6
+            for entry in ranked[:rrf_top_k]:
+                doc = entry["doc"]
+                # Copy so cached documents never get polluted with per-query metadata
+                fused_docs.append(
+                    Document(
+                        page_content=doc.page_content,
+                        metadata={
+                            **doc.metadata,
+                            "rrf_score": round(entry["score"], 6),
+                            "retrieval_sources": list(entry["ranks"].keys()),
+                            "dense_rank": entry["ranks"].get("dense"),
+                            "bm25_rank": entry["ranks"].get("bm25"),
+                        },
+                    )
                 )
 
-                doc.metadata["retrieval_sources"] = retrieval_sources[
-                    doc_text
-                ]
-
-                doc.metadata["dense_rank"] = retrieval_ranks[
-                    doc_text
-                ].get("dense")
-
-                doc.metadata["bm25_rank"] = retrieval_ranks[
-                    doc_text
-                ].get("bm25")
-
-                fused_docs.append(doc)
-
-            logger.info(
-                f"RRF fusion produced {len(fused_docs)} candidates."
-            )
-
+            logger.info(f"RRF fusion produced {len(fused_docs)} candidates.")
             return fused_docs
 
         except Exception:
-            logger.exception(
-                "Error during internal hybrid retrieval layer."
-            )
-
+            logger.exception("Error during hybrid retrieval.")
             return []
 
-    def _rerank(self, query: str, docs: list, top_k=7):
-
+    @traceable(name="rag_cross_encoder_reranking", run_type="chain", tags=["rag", "reranking"], metadata={"component": "rag_pipeline", "stage": "reranking"})
+    def _rerank(
+        self,
+        query: str,
+        docs: list,
+        top_k=FINAL_TOP_K,
+        min_score=MIN_RERANK_SCORE,
+    ):
         if not docs:
             return []
 
         try:
+            logger.info(f"Reranking {len(docs)} documents using CrossEncoder...")
 
-            logger.info(
-                f"Reranking {len(docs)} documents using CrossEncoder..."
+            pairs = [(query, doc.page_content) for doc in docs]
+
+            # Raw logits: predict() would otherwise apply its own sigmoid by default,
+            # and we apply one ourselves below (double sigmoid squashes the scores).
+            raw_scores = self.cross_encoder.predict(
+                pairs, activation_fn=torch.nn.Identity()
             )
 
-            pairs = [
-                (query, doc.page_content)
-                for doc in docs
+            scored = []
+            for raw, doc in zip(raw_scores, docs):
+                raw = float(raw)
+                doc.metadata["rerank_raw_score"] = round(raw, 6)
+                doc.metadata["rerank_score"] = round(_sigmoid(raw), 4)
+                scored.append((raw, doc))
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+
+            final = [
+                doc for _, doc in scored[:top_k]
+                if doc.metadata["rerank_score"] >= min_score
             ]
 
-            scores = self.cross_encoder.predict(pairs)
-
-            ranked_docs = []
-
-            for score, doc in zip(scores, docs):
-
-                # Sigmoid transformation only maps the score
-                # into a 0-1 range. It is NOT a calibrated probability.
-
-                if score >= 0:
-                    rerank_score = float(
-                        1 / (1 + math.exp(-score))
-                    )
-                else:
-                    exp_score = math.exp(score)
-
-                    rerank_score = float(
-                        exp_score / (1 + exp_score)
-                    )
-
-                # ------------------------------------------
-                # Store reranking metadata
-                # ------------------------------------------
-
-                doc.metadata["rerank_score"] = round(
-                    rerank_score,
-                    4
-                )
-
-                doc.metadata["rerank_raw_score"] = round(
-                    float(score),
-                    6
-                )
-
-                ranked_docs.append(
-                    (rerank_score, doc)
-                )
-
-            # Sort by descending reranker score
-
-            ranked_docs.sort(
-                key=lambda x: x[0],
-                reverse=True
-            )
-
-            logger.info(
-                f"CrossEncoder reranking completed. "
-                f"Returning top {top_k} documents."
-            )
-
-            return [
-                doc
-                for _, doc in ranked_docs[:top_k]
-            ]
+            logger.info(f"Reranking done. Returning {len(final)} documents.")
+            return final
 
         except Exception:
-            logger.exception(
-                "Error occurred during CrossEncoder reranking phase."
-            )
-
+            logger.exception("Error during CrossEncoder reranking.")
             return docs[:top_k]
 
     # ==========================================
     # PUBLIC INTERFACES
     # ==========================================
 
+    @traceable(name="ingest_pdf", run_type="chain")
     def ingest_pdf(
         self,
         pdf_path: str,
-        chunk_size=1000,
-        chunk_overlap=250,
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
         filename: str | None = None,
         document_id: str | None = None,
         *,
@@ -432,7 +351,10 @@ class RagPipeline:
         try:
             logger.info("Starting ingestion for: %s", pdf_path)
 
-            raw_docs = self._load_docs(pdf_path)
+            # Drop blank pages (e.g. scanned PDFs with no text layer)
+            raw_docs = [
+                d for d in self._load_docs(pdf_path) if d.page_content.strip()
+            ]
 
             if not raw_docs:
                 return {
@@ -443,6 +365,7 @@ class RagPipeline:
 
             document_id = document_id or str(uuid.uuid4())
             display_name = filename or os.path.basename(pdf_path)
+
             for page_number, doc in enumerate(raw_docs):
                 doc.metadata["source"] = display_name
                 doc.metadata["filename"] = display_name
@@ -451,9 +374,7 @@ class RagPipeline:
                 doc.metadata["page"] = doc.metadata.get("page", page_number)
 
             split_chunks = self._split_docs(
-                raw_docs,
-                chunk_size=chunk_size,
-                chunk_overlap=chunk_overlap,
+                raw_docs, chunk_size=chunk_size, chunk_overlap=chunk_overlap
             )
 
             if not split_chunks:
@@ -466,13 +387,14 @@ class RagPipeline:
             for chunk_number, doc in enumerate(split_chunks):
                 doc.metadata["vector_id"] = f"{document_id}-{chunk_number}"
 
+            # Load existing owner chunks BEFORE upserting, then append the new ones
+            # (Pinecone is eventually consistent, so re-listing right after an upsert can miss them)
+            owner_docs = self._get_owner_docs(owner_id)
+
             self._add_docs(split_chunks)
 
-            self.cached_docs.extend(split_chunks)
-            self._create_bm25(self.cached_docs)
-
-            if self.bm25_retriever is None:
-                logger.warning("BM25 retriever was not initialized.")
+            owner_docs.extend(split_chunks)
+            self._bm25.pop(owner_id, None)  # rebuilt lazily on next query
 
             logger.info("Ingestion completed for: %s", pdf_path)
 
@@ -494,98 +416,84 @@ class RagPipeline:
                 "chunks": 0,
             }
 
+    @traceable(name="list_documents", run_type="chain")
     def list_documents(self, owner_id: str) -> list[dict]:
         """Return unique uploaded documents and their indexed chunk counts."""
-        index = self.pc.Index(self.index_name)
         documents = {}
 
-        for id_batch in index.list():
-            for offset in range(0, len(id_batch), 1000):
-                response = index.fetch(ids=id_batch[offset:offset + 1000])
-                for vector in response.vectors.values():
-                    metadata = vector.metadata or {}
-                    if metadata.get("owner_id") != owner_id:
-                        continue
-                    source = str(metadata.get("source") or metadata.get("filename") or "Unknown document")
-                    document_id = metadata.get("document_id")
-                    if not document_id:
-                        continue
-                    key = str(document_id)
-                    filename = str(metadata.get("filename") or source)
+        for metadata in self._iter_owner_vectors(owner_id):
+            document_id = metadata.get("document_id")
+            if not document_id:
+                continue
 
-                    item = documents.setdefault(key, {
-                        "id": key,
-                        "filename": filename,
-                        "chunks": 0,
-                        "pages": set(),
-                    })
-                    item["chunks"] += 1
-                    page = metadata.get("page")
-                    if page is not None:
-                        item["pages"].add(str(page))
+            key = str(document_id)
+            item = documents.setdefault(key, {
+                "id": key,
+                "filename": str(
+                    metadata.get("filename") or metadata.get("source") or "Unknown document"
+                ),
+                "chunks": 0,
+                "pages": set(),
+            })
+            item["chunks"] += 1
+
+            page = metadata.get("page")
+            if page is not None:
+                item["pages"].add(str(int(page)))
 
         return sorted(
-            [
-                {
-                    **item,
-                    "pages": len(item["pages"]),
-                }
-                for item in documents.values()
-            ],
+            [{**item, "pages": len(item["pages"])} for item in documents.values()],
             key=lambda item: item["filename"].casefold(),
         )
 
+    @traceable(name="delete_document", run_type="chain")
     def delete_document(self, document_id: str, owner_id: str) -> None:
         """Delete one indexed document without affecting other uploads."""
-        metadata_filter = {
-            "document_id": document_id,
-            "owner_id": owner_id,
-        }
+        self.pc.Index(self.index_name).delete(
+            filter={"document_id": document_id, "owner_id": owner_id}
+        )
 
-        self.pc.Index(self.index_name).delete(filter=metadata_filter)
-        self.cached_docs = [
-            doc for doc in self.cached_docs
-            if not (
-                doc.metadata.get("document_id") == document_id
-                and doc.metadata.get("owner_id") == owner_id
-            )
-        ]
-        self.bm25_retriever = None
-        if self.cached_docs:
-            self._create_bm25(self.cached_docs)
+        if owner_id in self._owner_docs:
+            self._owner_docs[owner_id] = [
+                doc for doc in self._owner_docs[owner_id]
+                if doc.metadata.get("document_id") != document_id
+            ]
+        self._bm25.pop(owner_id, None)
 
+    @traceable(name="delete_documents", run_type="chain")
     def delete_documents(self, owner_id: str):
-        """Delete documents belonging to one owner from the index and local caches."""
+        """Delete all documents belonging to one owner from the index and local caches."""
         self.pc.Index(self.index_name).delete(filter={"owner_id": owner_id})
-        self.cached_docs = [
-            doc for doc in self.cached_docs
-            if doc.metadata.get("owner_id") != owner_id
-        ]
-        self.bm25_retriever = None
-        if self.cached_docs:
-            self._create_bm25(self.cached_docs)
 
+        self._owner_docs.pop(owner_id, None)
+        self._bm25.pop(owner_id, None)
+
+    @traceable(name="rag_retrieval", run_type="retriever", tags=["rag", "retrieval"], metadata={"component": "rag_pipeline", "stage": "retrieval"})
     def retrieve(
         self,
         query: str,
         owner_id: str,
-        dense_k=10,
-        sparse_k=10,
-        rrf_k=60,
-        rrf_top_k=15,
-        top_k=7
+        dense_k=DENSE_K,
+        sparse_k=SPARSE_K,
+        rrf_k=RRF_K,
+        rrf_top_k=RRF_TOP_K,
+        top_k=FINAL_TOP_K,
+        min_rerank_score=MIN_RERANK_SCORE,
     ) -> dict:
-        """Executes full search stack and formats context with high-fidelity score mapping."""
+        """Dense + BM25 -> RRF -> CrossEncoder -> top chunks formatted for the LLM."""
+
+        empty = {
+            "success": True,
+            "has_documents": False,
+            "query": query,
+            "context": "",
+            "sources": [],
+            "documents": [],
+            "count": 0,
+        }
 
         try:
-
-            logger.info(
-                f"Processing retrieval query: '{query}'"
-            )
-
-            # ==========================================
-            # DENSE + BM25 + RRF FUSION
-            # ==========================================
+            logger.info(f"Processing retrieval query: '{query}'")
 
             candidate_docs = self._hybrid_retrieve(
                 query=query,
@@ -593,107 +501,45 @@ class RagPipeline:
                 dense_k=dense_k,
                 sparse_k=sparse_k,
                 rrf_k=rrf_k,
-                rrf_top_k=rrf_top_k
+                rrf_top_k=rrf_top_k,
             )
 
             if not candidate_docs:
-                return {
-                    "success": True,
-                    "has_documents": False,
-                    "query": query,
-                    "context": "",
-                    "sources": [],
-                    "documents": [],
-                    "count": 0,
-                }
-
-            # ==========================================
-            # CROSS-ENCODER RERANKING
-            # ==========================================
+                return empty
 
             final_docs = self._rerank(
-                query,
-                candidate_docs,
-                top_k=top_k
+                query, candidate_docs, top_k=top_k, min_score=min_rerank_score
             )
 
-            # ==========================================
-            # CONSTRUCT CONTEXT
-            # ==========================================
+            if not final_docs:
+                return empty
 
-            context = "\n\n".join(
-                [
-                    doc.page_content
-                    for doc in final_docs
-                ]
-            )
-
-            # ==========================================
-            # EXTRACT SOURCE METADATA
-            # ==========================================
+            context = "\n\n".join(doc.page_content for doc in final_docs)
 
             sources = [
                 {
-                    "source": doc.metadata.get(
-                        "source",
-                        "Unknown"
-                    ),
-
-                    "page": doc.metadata.get(
-                        "page",
-                        0
-                    ) + 1,
-
-                    "rrf_score": doc.metadata.get(
-                        "rrf_score",
-                        0.0
-                    ),
-
-                    "rerank_score": doc.metadata.get(
-                        "rerank_score",
-                        0.0
-                    ),
-
-                    "retrieval_sources": doc.metadata.get(
-                        "retrieval_sources",
-                        []
-                    ),
-
-                    "dense_rank": doc.metadata.get(
-                        "dense_rank",
-                        None
-                    ),
-
-                    "bm25_rank": doc.metadata.get(
-                        "bm25_rank",
-                        None
-                    )
+                    "source": doc.metadata.get("source", "Unknown"),
+                    "page": int(doc.metadata.get("page", 0)) + 1,
+                    "rrf_score": doc.metadata.get("rrf_score", 0.0),
+                    "rerank_score": doc.metadata.get("rerank_score", 0.0),
+                    "retrieval_sources": doc.metadata.get("retrieval_sources", []),
+                    "dense_rank": doc.metadata.get("dense_rank"),
+                    "bm25_rank": doc.metadata.get("bm25_rank"),
                 }
-
                 for doc in final_docs
             ]
 
             return {
                 "success": True,
-                "has_documents": bool(final_docs),
+                "has_documents": True,
                 "query": query,
                 "context": context,
                 "sources": sources,
                 "documents": final_docs,
-                "count": len(final_docs)
+                "count": len(final_docs),
             }
 
         except Exception:
-            logger.exception(
-                "Error triggered inside main retrieval execution channel."
-            )
+            logger.exception("Error during retrieval.")
 
-            return {
-                "success": False,
-                "has_documents": False,
-                "query": query,
-                "context": "",
-                "sources": [],
-                "documents": [],
-                "count": 0
-            }
+            return {**empty, "success": False}

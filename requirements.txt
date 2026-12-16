@@ -6,8 +6,8 @@ langgraph>=1.0,<2.0
 langchain-core
 langchain-community>=0.4
 langchain-google-genai
-langchain-openai
 langchain-groq>=0.3
+langsmith>=0.2
 langchain-tavily>=0.2
 langgraph-supervisor
 
@@ -49,7 +49,9 @@ langchain-pinecone
 
 # Embeddings
 langchain-huggingface
+langchain-text-splitters
 sentence-transformers
+torch>=2.0
 
 # =========================================================
 # Routing / Multi-Agent Framework
@@ -63,6 +65,14 @@ fastapi
 uvicorn
 python-multipart
 websockets
+
+# =========================================================
+# Auth
+# =========================================================
+bcrypt
+python-jose[cryptography]
+sqlalchemy>=2.0
+langchain-openai
 
 # =========================================================
 # Persistence & Checkpointing

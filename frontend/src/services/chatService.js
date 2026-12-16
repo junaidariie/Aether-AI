@@ -1,13 +1,7 @@
 import { ENDPOINTS, request, ApiError } from './api';
 import { readSSE } from '../utils/parseSSE';
 
-/**
- * POST /api/chat/stream and dispatch each SSE event to onEvent({event, data}).
- * The request includes the optional profile name and knowledge-base availability.
- * Resolves with {completed: boolean} where completed means a `done` or `error`
- * event was received. Throws ApiError for HTTP/network failures.
- */
-export async function streamChat({ message, threadId, profileName = '', knowledgeBaseAvailable = false, knowledgeBaseUserId, signal, onEvent }) {
+export async function streamChat({ message, threadId, profileName = '', knowledgeBaseAvailable = false, signal, onEvent }) {
   const response = await request(ENDPOINTS.chatStream, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
@@ -16,7 +10,6 @@ export async function streamChat({ message, threadId, profileName = '', knowledg
       thread_id: threadId,
       profile_name: profileName,
       knowledge_base_available: knowledgeBaseAvailable,
-      knowledge_base_user_id: knowledgeBaseUserId,
     }),
     signal,
   });

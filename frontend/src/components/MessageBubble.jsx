@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Languages, Loader2, StopCircle, XCircle } from 'lucide-react';
-import logo from '../assets/logo.svg';
 import MarkdownContent from './MarkdownContent';
 import ActivityPanel from './ActivityPanel';
-import SourceCards from './SourceCards';
 import MessageActions from './MessageActions';
 import LoadingIndicator from './LoadingIndicator';
 import { agentLabel, toolMeta } from '../utils/formatters';
 
-export default function MessageBubble({ message, isStreaming, canRegenerate, tts, onRegenerate, onSpeak }) {
+function MessageBubble({ message, isStreaming, canRegenerate, tts, onRegenerate, onSpeak }) {
   const [showProgress, setShowProgress] = useState(false);
   if (message.role === 'user') {
     return (
@@ -49,14 +47,13 @@ export default function MessageBubble({ message, isStreaming, canRegenerate, tts
                     : 'Preparing response';
   const ProgressIcon = status === 'done' ? CheckCircle2 : status === 'error' || status === 'stopped' ? XCircle : Loader2;
   const liveEvents = timeline
-    .filter((item) => item.kind === 'status' || item.kind === 'agent' || item.kind === 'tool')
-    .slice(-4);
+    .filter((item) => (item.kind === 'agent' || item.kind === 'tool') && (item.status === 'working' || item.status === 'running'))
+    .slice(-2);
 
   return (
     <article className="msg assistant" aria-busy={isStreaming}>
-      <img className="msg-avatar" src={logo} alt="" width="28" height="28" />
       <div className="msg-body">
-        {activity && (
+        {activity && (isStreaming || status === 'error' || status === 'stopped') && (
           <>
             <div className={`live-progress ${status === 'done' ? 'complete' : status === 'error' || status === 'stopped' ? 'failed' : ''}`} role="status" aria-live="polite">
               <ProgressIcon size={15} className={isStreaming ? 'spin' : ''} aria-hidden="true" />
@@ -85,8 +82,7 @@ export default function MessageBubble({ message, isStreaming, canRegenerate, tts
           </>
         )}
         {isStreaming && !hasContent && <LoadingIndicator phase={activity?.phase} />}
-        {hasContent && <MarkdownContent>{message.content}</MarkdownContent>}
-        {isStreaming && hasContent && <span className="cursor" aria-hidden="true" />}
+        {hasContent && <MarkdownContent streaming={isStreaming}>{message.content}</MarkdownContent>}
         {showEmpty && <p className="muted"><em>The assistant returned an empty response. You can regenerate it.</em></p>}
         {status === 'stopped' && <p className="note"><StopCircle size={14} aria-hidden="true" /> Generation stopped.</p>}
         {status === 'error' && message.error && (
@@ -98,17 +94,17 @@ export default function MessageBubble({ message, isStreaming, canRegenerate, tts
             </div>
           </div>
         )}
-        {activity && <SourceCards timeline={activity.timeline} />}
         {!isStreaming && (
           <>
             <MessageActions
               message={message}
               tts={tts}
               canRegenerate={canRegenerate}
-              onRegenerate={onRegenerate}
-              onSpeak={onSpeak}
+              onRegenerate={() => onRegenerate(message.id)}
+              onSpeak={() => onSpeak(message.id, message.content)}
               showProgress={showProgress}
               onToggleProgress={() => setShowProgress((visible) => !visible)}
+              timeline={activity?.timeline}
             />
             {showProgress && activity && <ActivityPanel activity={activity} streaming={isStreaming} status={status} />}
           </>
@@ -117,3 +113,5 @@ export default function MessageBubble({ message, isStreaming, canRegenerate, tts
     </article>
   );
 }
+
+export default memo(MessageBubble);

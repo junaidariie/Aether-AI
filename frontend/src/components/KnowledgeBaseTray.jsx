@@ -44,10 +44,10 @@ export default function KnowledgeBaseTray({ knowledgeBase, fileInputRef }) {
     <section className="kb-tray" aria-label="Manage uploaded documents">
       <div className="kb-tray-head">
         <div>
-          <h3>Knowledge base</h3>
-          <p className="muted small">Your library is scoped to this browser profile. Ask questions about its PDFs in chat.</p>
+          <h3>PDF library</h3>
+          <p className="muted small">Upload a PDF to ask questions about it.</p>
         </div>
-        <div className="kb-tray-actions">
+        <div className="kb-tray-actions"><button type="button" className="icon-btn" aria-label="Close PDF library" onClick={knowledgeBase.close}><X size={16} /></button>
           <button className="btn btn-ghost kb-refresh" type="button" onClick={refresh} disabled={loading} aria-label="Refresh documents">
             <RefreshCw size={15} className={loading ? 'spin' : ''} />
           </button>

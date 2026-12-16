@@ -1,20 +1,23 @@
 import json
 import os
+from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
-from uuid import UUID
 import importlib.util
 
 from starlette.concurrency import run_in_threadpool
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from agents_workflow.main import get_supervisor
+from agents_workflow.main import close_checkpointer, get_supervisor, initialize_checkpointer
+from backend.auth.jwt import get_current_user
+from backend.db.database import init_db
+from backend.db.models import User
+from backend.routers.auth import router as auth_router
 from backend.tts_service.router import router as tts_router
 from backend.stt_service.router import router as stt_router
-
 from backend.rag_routers.documents import router as documents_router
 
 
@@ -27,10 +30,21 @@ _laya_spec.loader.exec_module(_laya_module)
 route = _laya_module.route
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    await initialize_checkpointer()
+    try:
+        yield
+    finally:
+        await close_checkpointer()
+
+
 app = FastAPI(
     title="Aether AI Assistant API",
     description="API for the multi-agent chatbot and document knowledge base",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Convenient for local development. Restrict this to your frontend origin in production.
@@ -47,6 +61,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(tts_router)
 app.include_router(stt_router)
 app.include_router(documents_router)
@@ -57,7 +72,6 @@ class ChatRequest(BaseModel):
     thread_id: str = Field(default="local-demo", min_length=1, max_length=200)
     profile_name: str = Field(default="", max_length=40)
     knowledge_base_available: bool = False
-    knowledge_base_user_id: UUID
 
 
 
@@ -106,9 +120,10 @@ async def health():
 
 
 @app.post("/api/chat/stream")
-async def chat_stream(request: ChatRequest):
+async def chat_stream(request: ChatRequest, current_user: User = Depends(get_current_user)):
     """Route with Laya, then stream supervisor/agent/tool events in one SSE response."""
     async def generate() -> AsyncIterator[str]:
+        yield sse_event("status", {"message": "Classifying your request."})
         try:
             routing = await _run_laya(request.message)
         except Exception as exc:
@@ -128,7 +143,7 @@ async def chat_stream(request: ChatRequest):
                 selected_model,
                 request.profile_name.strip(),
                 request.knowledge_base_available,
-                str(request.knowledge_base_user_id),
+                current_user.id,
             )
         except Exception as exc:
             yield sse_event(
@@ -141,9 +156,17 @@ async def chat_stream(request: ChatRequest):
             return
 
         config = {
+            "run_name": "aether_supervisor",
             "configurable": {
-                "thread_id": request.thread_id,
-            }
+                "thread_id": f"{current_user.id}:{request.thread_id}",
+            },
+            "tags": ["aether-ai", "supervisor", selected_task],
+            "metadata": {
+                "component": "supervisor",
+                "task": selected_task,
+                "model": selected_model,
+                "knowledge_base_available": request.knowledge_base_available,
+            },
         }
         inputs = {
             "messages": [
@@ -158,7 +181,6 @@ async def chat_stream(request: ChatRequest):
         final_text_parts: list[str] = []
         final_text_streamed = False
         last_graph_output: dict[str, Any] | None = None
-
         yield sse_event(
             "routing",
             {
@@ -232,13 +254,14 @@ async def chat_stream(request: ChatRequest):
                         {"name": event_name or "unknown_tool", "status": "finished"},
                     )
 
-                # Stream only the supervisor's model tokens, avoiding a mixture
-                # of private/intermediate specialist-agent text and final text.
+                # Only stream tokens explicitly tagged as supervisor output.
+                # Untagged model events can belong to a specialist and would
+                # otherwise duplicate its text in the final assistant response.
                 if event_type == "on_chat_model_stream":
                     chunk = (event.get("data") or {}).get("chunk")
                     chunk_content = getattr(chunk, "content", None)
                     token_text = _content_to_text(chunk_content)
-                    if token_text and node_name in {"supervisor", "supervisor_node"}:
+                    if token_text and node_name == "supervisor":
                         final_text_streamed = True
                         final_text_parts.append(token_text)
                         yield sse_event("token", {"text": token_text})

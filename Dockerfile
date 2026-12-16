@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HF_HUB_DISABLE_SYMLINKS_WARNING=1
 
 WORKDIR /app
 
@@ -24,6 +25,7 @@ COPY agents_workflow ./agents_workflow
 COPY backend ./backend
 COPY laya ./laya
 COPY rag ./rag
+RUN mkdir -p /app/data
 
 EXPOSE 7860
 

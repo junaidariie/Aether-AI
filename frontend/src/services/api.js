@@ -6,11 +6,11 @@ export const API_BASE = String(
 export const ENDPOINTS = {
   root: '/',
   health: '/health',
-  chatStream: '/api/chat/stream', // POST {message, thread_id} -> SSE
-  tts: '/tts', // POST {text, voice, rate, volume} -> audio/mpeg
-  ttsVoices: '/tts/available_voices', // GET
-  stt: '/stt', // POST multipart field "file_path"; query translation, language_detection
-  sttLanguages: '/stt/supported_languages', // GET
+  chatStream: '/api/chat/stream',
+  tts: '/tts',
+  ttsVoices: '/tts/available_voices',
+  stt: '/stt',
+  sttLanguages: '/stt/supported_languages',
   knowledgeBaseDocuments: '/api/knowledge-base/documents',
   knowledgeBaseUpload: '/api/knowledge-base/upload',
 };
@@ -22,7 +22,7 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
     this.status = status;
-    this.kind = kind; // 'network' | 'http' | 'abort'
+    this.kind = kind;
     this.hint = hint;
   }
 }
@@ -39,11 +39,21 @@ export async function readErrorDetail(response) {
   return `Request failed with status ${response.status}.`;
 }
 
+/** Inject the stored JWT into every request automatically. */
+function withAuth(options = {}) {
+  const token = localStorage.getItem('aether.auth.token');
+  if (!token) return options;
+  return {
+    ...options,
+    headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) },
+  };
+}
+
 /** fetch wrapper that converts network failures into ApiError with a friendly message. */
 export async function request(path, options = {}) {
   let response;
   try {
-    response = await fetch(apiUrl(path), options);
+    response = await fetch(apiUrl(path), withAuth(options));
   } catch (err) {
     if (err?.name === 'AbortError') throw new ApiError('Request cancelled.', { kind: 'abort' });
     throw new ApiError('Unable to connect to the backend. Check that the API server is running.', {

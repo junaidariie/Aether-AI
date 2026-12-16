@@ -2,12 +2,13 @@ import os
 import tempfile
 import logging
 import uuid
-from uuid import UUID
 
-from fastapi import APIRouter, UploadFile, File, Header, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from pydantic import BaseModel, Field
 
 from agents_workflow.tools import get_rag_pipeline
+from backend.auth.jwt import get_current_user
+from backend.db.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +39,9 @@ class SearchRequest(BaseModel):
 @router.post("/upload")
 def upload_documents(
     files: list[UploadFile] = File(...),
-    user_id: UUID = Header(alias="X-Knowledge-Base-User"),
+    current_user: User = Depends(get_current_user),
 ):
+    user_id = current_user.id
     """
     Upload one or more PDFs and index their contents.
     """
@@ -114,7 +116,7 @@ def upload_documents(
                         pdf_path,
                         filename=safe_filename,
                         document_id=document_id,
-                        owner_id=str(user_id),
+                        owner_id=user_id,
                     )
 
                     results.append({
@@ -173,15 +175,13 @@ def upload_documents(
 # --------------------------------------------------
 
 @router.get("/documents")
-def list_documents(
-    user_id: UUID = Header(alias="X-Knowledge-Base-User"),
-):
+def list_documents(current_user: User = Depends(get_current_user)):
     """Return each indexed PDF so the frontend can manage individual uploads."""
     try:
         rag = get_rag_pipeline()
         return {
             "success": True,
-            "documents": rag.list_documents(str(user_id)),
+            "documents": rag.list_documents(current_user.id),
         }
     except Exception as exc:
         logger.exception("Failed to list knowledge-base documents.")
@@ -192,16 +192,14 @@ def list_documents(
 
 
 @router.get("/status")
-def knowledge_base_status(
-    user_id: UUID = Header(alias="X-Knowledge-Base-User"),
-):
+def knowledge_base_status(current_user: User = Depends(get_current_user)):
     """
-    Check whether this browser profile has indexed PDFs.
+    Check whether this user has indexed PDFs.
     """
 
     try:
         rag = get_rag_pipeline()
-        has_documents = bool(rag.list_documents(str(user_id)))
+        has_documents = bool(rag.list_documents(current_user.id))
 
         return {
             "success": True,
@@ -225,7 +223,7 @@ def knowledge_base_status(
 @router.post("/search")
 def search_documents(
     request: SearchRequest,
-    user_id: UUID = Header(alias="X-Knowledge-Base-User"),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Test hybrid retrieval and reranking without using the chat agent.
@@ -241,7 +239,7 @@ def search_documents(
 
     try:
         rag = get_rag_pipeline()
-        result = rag.retrieve(query, owner_id=str(user_id))
+        result = rag.retrieve(query, owner_id=current_user.id)
 
         # Return the useful fields instead of serializing Document objects.
         return {
@@ -270,7 +268,7 @@ def search_documents(
 @router.delete("/documents/{document_id}")
 def delete_document(
     document_id: str,
-    user_id: UUID = Header(alias="X-Knowledge-Base-User"),
+    current_user: User = Depends(get_current_user),
 ):
     """Delete one PDF and its indexed chunks."""
     if not document_id.strip():
@@ -278,7 +276,7 @@ def delete_document(
 
     try:
         rag = get_rag_pipeline()
-        rag.delete_document(document_id, owner_id=str(user_id))
+        rag.delete_document(document_id, owner_id=current_user.id)
         return {
             "success": True,
             "message": "The document was removed from the knowledge base.",
@@ -292,23 +290,15 @@ def delete_document(
 
 
 @router.delete("/documents")
-def delete_all_documents(
-    user_id: UUID = Header(alias="X-Knowledge-Base-User"),
-):
+def delete_all_documents(current_user: User = Depends(get_current_user)):
     """
-    Delete every vector belonging to the current browser profile.
-
-    This is scoped to the current browser profile's owner ID.
+    Delete every vector belonging to the current user.
     """
 
     try:
         rag = get_rag_pipeline()
-
-        # This clears the entire configured index, not just one PDF.
-        rag.delete_documents(owner_id=str(user_id))
-
-        # Verify that this owner's vectors are gone, without inspecting others.
-        has_documents = bool(rag.list_documents(str(user_id)))
+        rag.delete_documents(owner_id=current_user.id)
+        has_documents = bool(rag.list_documents(current_user.id))
 
         if has_documents:
             raise HTTPException(

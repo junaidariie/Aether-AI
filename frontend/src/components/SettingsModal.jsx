@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { X, Moon, Sun, Monitor, RefreshCw, CheckCircle2, XCircle, Loader2, ExternalLink } from 'lucide-react';
-import { API_BASE, ENDPOINTS, apiUrl, checkHealth } from '../services/api';
+import {
+  X, Moon, CheckCircle2, XCircle, Loader2, ExternalLink, LogOut, Settings2,
+  Sun, MessageSquare, Mic, Volume2, Info, UserRound, Github, Instagram, Trash2,
+} from 'lucide-react';
+import { checkHealth } from '../services/api';
 import { checkSpeechServices } from '../services/speechService';
 import { SPEED_OPTIONS } from '../utils/constants';
 
-const TABS = ['Profile', 'Appearance', 'Chat & memory', 'Speech-to-text', 'Text-to-speech', 'About', 'Technical'];
+const TABS = [
+  { name: 'Appearance', Icon: Sun },
+  { name: 'Chat & memory', Icon: MessageSquare },
+  { name: 'Speech-to-text', Icon: Mic },
+  { name: 'Text-to-speech', Icon: Volume2 },
+  { name: 'About', Icon: Info },
+  { name: 'Account', Icon: UserRound },
+];
 
 function Toggle({ id, label, hint, checked, onChange, disabled }) {
   return (
@@ -18,7 +28,7 @@ function Toggle({ id, label, hint, checked, onChange, disabled }) {
 function ThemePicker({ value, onChange }) {
   return (
     <div className="seg" role="radiogroup" aria-label="Theme">
-      {[['dark', Moon, 'Dark'], ['light', Sun, 'Light'], ['system', Monitor, 'System']].map(([v, Icon, label]) => (
+      {[['dark', Moon, 'Charcoal']].map(([v, Icon, label]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>
           <Icon size={16} aria-hidden="true" /> {label}
         </button>
@@ -34,9 +44,8 @@ function Status({ ok, pending }) {
     : <span className="act-status failed"><XCircle size={14} /> Unavailable</span>;
 }
 
-export default function SettingsModal({ settings, onChange, profileName, onRenameProfile, voices, onRetryVoices, storageError, onClearHistory, onClose }) {
-  const [tab, setTab] = useState('Profile');
-  const [name, setName] = useState(profileName);
+export default function SettingsModal({ settings, onChange, profileName, username, displayName, onDisplayNameChange, voices, onRetryVoices, storageError, onClearHistory, onClose, onLogout }) {
+  const [tab, setTab] = useState('Appearance');
   const [voiceFilter, setVoiceFilter] = useState('');
   const [tech, setTech] = useState({ pending: true, api: false, stt: false, tts: false });
   const [mic, setMic] = useState('unknown');
@@ -53,7 +62,7 @@ export default function SettingsModal({ settings, onChange, profileName, onRenam
     setTech({ pending: false, api: h.ok, ...s });
   }, []);
 
-  useEffect(() => { if (tab === 'Technical') runChecks(); }, [tab, runChecks]);
+  useEffect(() => { if (tab === 'Account') runChecks(); }, [tab, runChecks]);
 
   useEffect(() => {
     if (tab !== 'Speech-to-text' || !navigator.permissions?.query) return undefined;
@@ -73,43 +82,58 @@ export default function SettingsModal({ settings, onChange, profileName, onRenam
   }, [voices.list, voiceFilter, settings.voice]);
 
   const micSupported = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+  const activeTabId = `settings-tab-${tab.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
   return (
     <div className="modal-backdrop settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="settings-head">
-          <h2 id="settings-title">Settings</h2>
+          <div className="settings-title-wrap">
+            <span className="settings-mark"><Settings2 size={19} aria-hidden="true" /></span>
+            <div>
+              <h2 id="settings-title">Settings</h2>
+              <p>Make Aeter AI feel like your workspace.</p>
+            </div>
+          </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings"><X size={20} /></button>
         </div>
         <div className="settings-layout">
-          <div className="tabs" role="tablist" aria-label="Settings sections">
-            {TABS.map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>
+          <nav className="tabs" role="tablist" aria-label="Settings sections">
+            {[
+              { label: 'Preferences', items: TABS.slice(0, 4) },
+              { label: 'Workspace', items: TABS.slice(4) },
+            ].map((group) => (
+              <div className="settings-tab-group" key={group.label}>
+                <span className="settings-nav-label">{group.label}</span>
+                {group.items.map(({ name, Icon }) => {
+                  const id = `settings-tab-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                  return (
+                    <button
+                      key={name}
+                      id={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === name}
+                      aria-controls="settings-panel"
+                      className={tab === name ? 'on' : ''}
+                      onClick={() => setTab(name)}
+                    >
+                      <Icon size={17} aria-hidden="true" />
+                      <span>{name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             ))}
-          </div>
-          <div className="settings-panel" role="tabpanel">
-            {tab === 'Profile' && (
-              <section className="settings-section">
-                <div>
-                  <h3>Profile</h3>
-                  <p className="muted small">Your display name is saved in this browser and used for greetings.</p>
-                </div>
-                <div className="setting-col">
-                  <label htmlFor="s-name">Display name</label>
-                  <form className="inline-form" onSubmit={(e) => { e.preventDefault(); onRenameProfile(name.trim()); }}>
-                    <input id="s-name" className="field" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-                    <button className="btn btn-primary" type="submit" disabled={name.trim() === profileName}>Save</button>
-                  </form>
-                </div>
-              </section>
-            )}
+          </nav>
+          <div className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={activeTabId}>
             {tab === 'Appearance' && (
               <section className="settings-section">
                 <div>
                   <h3>Appearance</h3>
-                  <p className="muted small">Choose how Aether AI looks on this device.</p>
+                  <p className="muted small">A quieter space for your ideas.</p>
                 </div>
-                <div className="setting-col"><span className="label">Theme</span><ThemePicker value={settings.theme} onChange={(v) => onChange({ theme: v })} /><p className="muted small">System follows your device setting.</p></div>
+                <div className="setting-col"><span className="label">Theme</span><ThemePicker value={settings.theme} onChange={(v) => onChange({ theme: v })} /><p className="muted small">A focused, low-glare workspace in charcoal and gray.</p></div>
               </section>
             )}
             {tab === 'Speech-to-text' && (
@@ -167,19 +191,19 @@ export default function SettingsModal({ settings, onChange, profileName, onRenam
                 <Toggle id="s-confirm" label="Confirm before deleting a conversation" checked={settings.confirmDelete} onChange={(v) => onChange({ confirmDelete: v })} />
                 <div className="setting-row">
                   <div><span className="label">Clear conversation history</span><p className="muted small">Removes every saved conversation from this device.</p></div>
-                  <button className="btn btn-danger" onClick={onClearHistory}>Clear history</button>
+                  <button className="btn btn-danger" onClick={onClearHistory}><Trash2 size={16} aria-hidden="true" /> Clear history</button>
                 </div>
               </section>
             )}
             {tab === 'About' && (
               <section className="settings-section about-section">
                 <div>
-                  <h3>About Aether AI</h3>
+                  <h3>About Aeter AI</h3>
                   <p className="muted small">A multi-agent assistant built by Junaid, an AI/ML practitioner and builder of AI tools.</p>
                 </div>
                 <div>
                   <h4>What it can do</h4>
-                  <p>Aether AI can answer general questions, research the web, find images, summarize recent news, check weather, perform calculations, and answer questions grounded in your uploaded PDFs. It also supports speech-to-text and read-aloud responses.</p>
+                  <p>Aeter AI can answer general questions, research the web, find images, summarize recent news, check weather, perform calculations, and answer questions grounded in your uploaded PDFs. It also supports speech-to-text and read-aloud responses.</p>
                 </div>
                 <div>
                   <h4>How it works</h4>
@@ -187,36 +211,41 @@ export default function SettingsModal({ settings, onChange, profileName, onRenam
                   <p className="muted small">The stack uses a React frontend, FastAPI backend, LangGraph supervisor/agents, and a Pinecone-backed retrieval pipeline for PDF knowledge.</p>
                 </div>
                 <div>
-                  <h4>About the builder</h4>
-                  <p>Junaid is an AI/ML practitioner who built Aether AI and has created multiple AI tools.</p>
-                  <div className="about-links">
-                    <a className="markdown-link-card" href="https://github.com/junaidariie" target="_blank" rel="noopener noreferrer">
-                      <span className="markdown-link-card-copy"><span className="markdown-link-card-title">GitHub</span><span className="markdown-link-card-domain">github.com/junaidariie</span></span>
-                      <ExternalLink size={16} aria-hidden="true" />
-                    </a>
-                    <a className="markdown-link-card" href="https://www.instagram.com/junaidariie/" target="_blank" rel="noopener noreferrer">
-                      <span className="markdown-link-card-copy"><span className="markdown-link-card-title">Instagram</span><span className="markdown-link-card-domain">instagram.com/junaidariie</span></span>
-                      <ExternalLink size={16} aria-hidden="true" />
-                    </a>
-                  </div>
+                <h4>Connect</h4>
+                <p>Follow the work and explore what’s being built.</p>
+                <div className="settings-contacts">
+                  <a className="settings-contact" href="https://github.com/junaidariie" target="_blank" rel="noopener noreferrer">
+                    <span className="settings-contact-icon"><Github size={19} aria-hidden="true" /></span>
+                    <span className="settings-contact-copy"><strong>GitHub</strong><small>github.com/junaidariie</small></span>
+                    <ExternalLink size={16} aria-hidden="true" />
+                  </a>
+                  <a className="settings-contact" href="https://www.instagram.com/junaidariie/" target="_blank" rel="noopener noreferrer">
+                    <span className="settings-contact-icon"><Instagram size={19} aria-hidden="true" /></span>
+                    <span className="settings-contact-copy"><strong>Instagram</strong><small>instagram.com/junaidariie</small></span>
+                    <ExternalLink size={16} aria-hidden="true" />
+                  </a>
+                </div>
                 </div>
               </section>
             )}
-            {tab === 'Technical' && (
+            {tab === 'Account' && (
               <section className="settings-section">
                 <div>
-                  <h3>Technical</h3>
-                  <p className="muted small">Backend endpoints and service status.</p>
+                  <h3>Account</h3>
+                  <p className="muted small">Personalize your workspace and manage your session.</p>
                 </div>
-                <dl className="kv tech-list">
-                  <dt>Backend URL</dt><dd><code>{API_BASE}</code></dd>
-                  <dt>API status</dt><dd><Status ok={tech.api} pending={tech.pending} /></dd>
-                  <dt>Chat stream</dt><dd><code>POST {apiUrl(ENDPOINTS.chatStream)}</code></dd>
-                  <dt>Speech-to-text</dt><dd><code>POST {ENDPOINTS.stt}</code> <Status ok={tech.stt} pending={tech.pending} /></dd>
-                  <dt>Text-to-speech</dt><dd><code>POST {ENDPOINTS.tts}</code> <Status ok={tech.tts} pending={tech.pending} /></dd>
-                </dl>
-                <button className="btn btn-ghost" onClick={runChecks} disabled={tech.pending}><RefreshCw size={16} /> Check again</button>
-                <p className="muted small">Backend memory is held in RAM. After a backend restart, saved chats stay visible here but the assistant no longer remembers them.</p>
+                <div className="account-identity"><span className="account-avatar">{profileName.charAt(0).toUpperCase()}</span><div><strong>{profileName}</strong><span>@{username}</span></div></div>
+                <div className="settings-status-grid" aria-label="Service availability">
+                  <div><span>API</span><Status ok={tech.api} pending={tech.pending} /></div>
+                  <div><span>Speech recognition</span><Status ok={tech.stt} pending={tech.pending} /></div>
+                  <div><span>Text-to-speech</span><Status ok={tech.tts} pending={tech.pending} /></div>
+                </div>
+                <div className="setting-col">
+                  <label htmlFor="s-display-name">Display name</label>
+                  <input id="s-display-name" className="field" type="text" maxLength={40} autoComplete="nickname" placeholder={username} value={displayName} onChange={(e) => onDisplayNameChange(e.target.value)} />
+                  <p className="muted small">Used in greetings and as your chat name. Leave blank to use your username.</p>
+                </div>
+                <div className="account-signout"><div><strong>Sign out of Aeter AI</strong><p className="muted small">Your conversations remain on this device for your next sign-in.</p></div><button className="btn account-signout-button" onClick={() => { onClose(); onLogout(); }}><LogOut size={16} /> Sign out</button></div>
               </section>
             )}
           </div>

@@ -1,14 +1,41 @@
 import os
 from functools import lru_cache
 
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from dotenv import load_dotenv
 from langgraph_supervisor import create_supervisor
-from langgraph.checkpoint.memory import MemorySaver
 
 from .agents import build_agents, profile_context_prompt
 from .models import create_chat_model
 
 load_dotenv()
+
+SQLITE_CHECKPOINT_PATH = os.getenv(
+    "SQLITE_CHECKPOINT_PATH", os.path.join("data", "aether_checkpoints.sqlite")
+)
+os.makedirs(os.path.dirname(os.path.abspath(SQLITE_CHECKPOINT_PATH)), exist_ok=True)
+_checkpointer_context = None
+checkpointer: AsyncSqliteSaver | None = None
+
+
+async def initialize_checkpointer() -> None:
+    """Open the async SQLite checkpoint store for the application lifetime."""
+    global _checkpointer_context, checkpointer
+    if checkpointer is not None:
+        return
+
+    _checkpointer_context = AsyncSqliteSaver.from_conn_string(SQLITE_CHECKPOINT_PATH)
+    checkpointer = await _checkpointer_context.__aenter__()
+    await checkpointer.setup()
+
+
+async def close_checkpointer() -> None:
+    """Close the checkpoint store during application shutdown."""
+    global _checkpointer_context, checkpointer
+    if _checkpointer_context is not None:
+        await _checkpointer_context.__aexit__(None, None, None)
+    _checkpointer_context = None
+    checkpointer = None
 
 SUPERVISOR_PROMPT = """
 You are the Supervisor of a multi-agent AI assistant. Your job is to understand
@@ -103,13 +130,19 @@ KNOWLEDGE BASE GROUNDING
   them.
 - If retrieved content only partially answers a question, explain what is
   supported and what remains unanswered.
+- If context is missing, weak, or incomplete, do not guess or use general
+  knowledge. Say exactly: "I don’t know; the available context does not provide
+  enough information to answer that."
+- You may answer supported portions of a document question, but explicitly label
+  every unsupported portion with the same limitation statement.
 - If no relevant document information is found, clearly state that the available
-  knowledge base did not provide enough information to answer the question.
+  knowledge base did not provide enough information to answer the question. Use
+  exactly: "I don’t know; the available context does not provide enough
+  information to answer that."
 - Do not silently replace missing document evidence with general knowledge when
   the user specifically asks what their documents say.
-- If the user also wants a general explanation, you may provide one separately,
-  clearly labeling it as general knowledge rather than information from their
-  uploaded documents.
+- When the request is document-specific, do not provide a general-knowledge
+  substitute for unsupported document claims.
 
 QUALITY AND SAFETY
 
@@ -134,10 +167,6 @@ After the specialist work is complete, answer the user directly. Synthesize
 results when multiple agents were used, distinguish verified information from
 uncertainty, and do not claim to have performed actions that were not performed.
 """
-
-# Shared in-memory checkpoint storage; conversation state is cleared on restart.
-checkpointer = MemorySaver()
-
 
 @lru_cache(maxsize=32)
 def get_supervisor(
@@ -169,8 +198,9 @@ def get_supervisor(
         ),
         supervisor_name="supervisor",
     )
+    if checkpointer is None:
+        raise RuntimeError("The async SQLite checkpointer has not been initialized.")
     return workflow.compile(checkpointer=checkpointer)
 
 
-# Backwards-compatible default graph for code that imports `supervisor`.
-supervisor = get_supervisor(os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"))
+supervisor = None

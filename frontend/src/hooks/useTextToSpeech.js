@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { synthesizeSpeech } from '../services/speechService';
 import { stripMarkdown } from '../utils/formatters';
 
@@ -82,7 +82,12 @@ export function useTextToSpeech({ voice, speed, volume }) {
       });
   }, [release]);
 
+  const clearError = useCallback(() => setState((s) => ({ ...s, error: '' })), []);
+
   useEffect(() => release, [release]);
 
-  return { ...state, speak, pause, resume, stop, clearError: () => setState((s) => ({ ...s, error: '' })) };
+  return useMemo(
+    () => ({ ...state, speak, pause, resume, stop, clearError }),
+    [state, speak, pause, resume, stop, clearError]
+  );
 }

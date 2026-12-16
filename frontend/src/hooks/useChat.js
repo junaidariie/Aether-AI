@@ -17,7 +17,7 @@ export function applyEvent(msg, { event, data }) {
     case 'status':
       a.statusText = String(d.message || '');
       a.timeline.push({ kind: 'status', text: a.statusText });
-      if (a.phase === 'routing' || a.phase === 'preparing') a.phase = 'supervisor';
+      if (a.phase === 'preparing') a.phase = 'supervisor';
       return { ...msg, activity: a };
     case 'agent': {
       const name = String(d.name || 'unknown_agent');
@@ -83,17 +83,15 @@ export function applyEvent(msg, { event, data }) {
   }
 }
 
-export function useChat({ history, onComplete, profileName = '', knowledgeBaseAvailable = false, knowledgeBaseUserId = '' }) {
+export function useChat({ history, onComplete, profileName = '', knowledgeBaseAvailable = false }) {
   const [streaming, setStreaming] = useState({}); // {conversationId: assistantMessageId}
   const controllers = useRef(new Map());
   const onCompleteRef = useRef(onComplete);
   const profileNameRef = useRef(profileName);
   const knowledgeBaseAvailableRef = useRef(knowledgeBaseAvailable);
-  const knowledgeBaseUserIdRef = useRef(knowledgeBaseUserId);
   useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
   useEffect(() => { profileNameRef.current = profileName; }, [profileName]);
   useEffect(() => { knowledgeBaseAvailableRef.current = knowledgeBaseAvailable; }, [knowledgeBaseAvailable]);
-  useEffect(() => { knowledgeBaseUserIdRef.current = knowledgeBaseUserId; }, [knowledgeBaseUserId]);
   const { addTurn, updateMessage } = history;
 
   const run = useCallback(async (conv, text, { userMsg, replaceFromIndex } = {}) => {
@@ -111,6 +109,15 @@ export function useChat({ history, onComplete, profileName = '', knowledgeBaseAv
     const patch = (fn) => updateMessage(convId, assistantMsg.id, fn);
     let answer = '';
     let finished = false;
+    let pendingTokens = '';
+    let tokenFlushTimer = null;
+    const flushTokens = () => {
+      tokenFlushTimer = null;
+      if (!pendingTokens) return;
+      const text = pendingTokens;
+      pendingTokens = '';
+      patch((m) => applyEvent(m, { event: 'token', data: { text } }));
+    };
 
     try {
       const { completed } = await streamChat({
@@ -118,12 +125,23 @@ export function useChat({ history, onComplete, profileName = '', knowledgeBaseAv
         threadId: conv.threadId,
         profileName: profileNameRef.current,
         knowledgeBaseAvailable: knowledgeBaseAvailableRef.current,
-        knowledgeBaseUserId: knowledgeBaseUserIdRef.current,
         signal: controller.signal,
         onEvent: (evt) => {
           if (evt.event === 'client_warning') return;
-          if (evt.event === 'token') answer += String(evt.data?.text || '');
-          if (evt.event === 'done') { finished = true; if (evt.data?.answer) answer = evt.data.answer; }
+          if (evt.event === 'token') {
+            const text = String(evt.data?.text || '');
+            answer += text;
+            pendingTokens += text;
+            // Batch tiny token events so markdown and layout only re-render at ~30fps.
+            if (!tokenFlushTimer) tokenFlushTimer = setTimeout(flushTokens, 32);
+            return;
+          }
+          if (evt.event === 'done') {
+            finished = true;
+            if (tokenFlushTimer) clearTimeout(tokenFlushTimer);
+            flushTokens();
+            if (evt.data?.answer) answer = evt.data.answer;
+          }
           patch((m) => applyEvent(m, evt));
         },
       });
@@ -141,6 +159,8 @@ export function useChat({ history, onComplete, profileName = '', knowledgeBaseAv
         patch((m) => applyEvent(m, { event: 'error', data: { message: err.message, hint: err.hint } }));
       }
     } finally {
+      if (tokenFlushTimer) clearTimeout(tokenFlushTimer);
+      flushTokens();
       controllers.current.delete(convId);
       setStreaming((s) => { const n = { ...s }; delete n[convId]; return n; });
       if (finished) onCompleteRef.current?.(convId, { id: assistantMsg.id, content: answer });

@@ -5,7 +5,7 @@ import ChatWindow from './components/ChatWindow';
 import WelcomeScreen from './components/WelcomeScreen';
 import ChatInput from './components/ChatInput';
 import SettingsModal from './components/SettingsModal';
-import ProfileSetup from './components/ProfileSetup';
+import AuthModal from './components/AuthModal';
 import ConfirmationModal from './components/ConfirmationModal';
 import { useChatHistory } from './hooks/useChatHistory';
 import { useChat } from './hooks/useChat';
@@ -14,12 +14,17 @@ import { useSpeechToText } from './hooks/useSpeechToText';
 import { useKnowledgeBase } from './hooks/useKnowledgeBase';
 import { checkHealth } from './services/api';
 import { fetchVoices } from './services/speechService';
-import { loadProfile, saveProfile, loadSettings, saveSettings, removeKeys } from './services/storageService';
+import { loadSettings, saveSettings, removeKeys, readJSON, writeJSON } from './services/storageService';
+import { getUser, logout } from './services/authService';
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from './utils/constants';
 
 export default function App() {
-  const [profile, setProfile] = useState(loadProfile);
-  const [settings, setSettings] = useState(loadSettings);
+  const [authUser, setAuthUser] = useState(getUser); // {id, username} | null
+  const [settings, setSettings] = useState(() => ({ ...loadSettings(), theme: 'dark' }));
+  const [displayName, setDisplayName] = useState(() => {
+    const user = getUser();
+    return user?.id ? readJSON(`${STORAGE_KEYS.profile}:${user.id}`, '') : '';
+  });
   const [online, setOnline] = useState(null);
   const [draft, setDraft] = useState('');
   const [draftTranslated, setDraftTranslated] = useState(false);
@@ -30,7 +35,17 @@ export default function App() {
   const [voices, setVoices] = useState({ list: [], loading: false, error: '', loaded: false });
   const inputRef = useRef(null);
 
-  const history = useChatHistory({ saveLocally: settings.saveLocally });
+  // Derive profile from auth user so the rest of the UI keeps working unchanged
+  const profile = { name: displayName.trim() || authUser?.username || '', onboarded: !!authUser };
+  useEffect(() => {
+    setDisplayName(authUser?.id ? readJSON(`${STORAGE_KEYS.profile}:${authUser.id}`, '') : '');
+  }, [authUser?.id]);
+  const changeDisplayName = (value) => {
+    setDisplayName(value);
+    if (authUser?.id) writeJSON(`${STORAGE_KEYS.profile}:${authUser.id}`, value);
+  };
+
+  const history = useChatHistory({ saveLocally: settings.saveLocally, userId: authUser?.id || '' });
   const knowledgeBase = useKnowledgeBase();
   const { active } = history;
   const activeRef = useRef(active);
@@ -42,11 +57,15 @@ export default function App() {
     history,
     profileName: profile.name,
     knowledgeBaseAvailable: knowledgeBase.documents.length > 0,
-    knowledgeBaseUserId: knowledgeBase.userId,
     onComplete: (convId, msg) => {
       if (settingsRef.current.autoRead && activeRef.current?.id === convId) tts.speak(msg.id, msg.content);
     },
   });
+  const handleRegenerate = useCallback((id) => {
+    const conversation = activeRef.current;
+    if (conversation) chat.regenerate(conversation, id);
+  }, [chat.regenerate]);
+  const handleSpeak = useCallback((id, text) => tts.speak(id, text), [tts.speak]);
 
   // ---- theme ----
   useEffect(() => {
@@ -61,7 +80,6 @@ export default function App() {
   }, [settings.theme]);
 
   useEffect(() => { saveSettings(settings); }, [settings]);
-  useEffect(() => { saveProfile(profile); }, [profile]);
 
   // ---- backend health ----
   useEffect(() => {
@@ -134,6 +152,16 @@ export default function App() {
 
   const doClear = () => { chat.stopAll(); tts.stop(); history.clearAll(); setDraft(''); setDraftTranslated(false); };
 
+  const doSignOut = () => {
+    chat.stopAll();
+    tts.stop();
+    setDraft('');
+    setDraftTranslated(false);
+    knowledgeBase.resetUser();
+    logout();
+    setAuthUser(null);
+  };
+
   const doReset = () => {
     chat.stopAll(); tts.stop(); history.clearAll();
     setDraft('');
@@ -141,7 +169,8 @@ export default function App() {
     removeKeys(Object.values(STORAGE_KEYS));
     knowledgeBase.resetUser();
     setSettings({ ...DEFAULT_SETTINGS });
-    setProfile({ name: '', onboarded: false });
+    logout();
+    setAuthUser(null);
   };
 
   const onConfirm = () => {
@@ -149,13 +178,13 @@ export default function App() {
     setConfirm(null);
     if (c.kind === 'delete') doDelete(c.id);
     if (c.kind === 'clear') doClear();
-    if (c.kind === 'reset') doReset();
+    if (c.kind === 'signout') doSignOut();
   };
 
   const confirmCopy = useMemo(() => ({
     delete: { title: 'Delete this conversation?', message: 'This permanently removes the conversation from this browser. This cannot be undone.', label: 'Delete' },
     clear: { title: 'Clear all conversation history?', message: 'Every saved conversation on this device will be permanently removed.', label: 'Clear history' },
-    reset: { title: 'Reset local profile?', message: 'This removes your display name, settings and all saved conversations from this browser. Nothing is stored on the server.', label: 'Reset everything' },
+    signout: { title: 'Sign out?', message: 'Your chats, documents and settings are saved and will be waiting when you sign back in.', label: 'Sign out' },
   }), []);
 
   const messages = active?.messages || [];
@@ -182,13 +211,12 @@ export default function App() {
         onNew={handleNew} onSelect={handleSelect} onRename={history.rename} onDelete={requestDelete} onTogglePin={history.togglePin}
         onCloseMobile={() => setMobileOpen(false)}
         onOpenSettings={() => { setShowSettings(true); setMobileOpen(false); }}
-        onRenameProfile={(name) => setProfile((p) => ({ ...p, name }))}
-        onClearHistory={() => setConfirm({ kind: 'clear' })} onResetProfile={() => setConfirm({ kind: 'reset' })}
+        onRenameProfile={() => {}}
+        onClearHistory={() => setConfirm({ kind: 'clear' })} onResetProfile={() => setConfirm({ kind: 'signout' })}
       />
 
       <main className="main">
         <ChatHeader
-          title={hasMessages ? active.title : ''}
           onOpenSidebar={() => {
             if (window.matchMedia('(max-width: 760px)').matches) setMobileOpen(true);
             else setCollapsed((value) => !value);
@@ -207,36 +235,31 @@ export default function App() {
           <>
             <ChatWindow
               conversationId={active.id} messages={messages} streamingMessageId={streamingId} tts={tts}
-              onRegenerate={(id) => chat.regenerate(active, id)}
-              onSpeak={(id, text) => tts.speak(id, text)}
+              onRegenerate={handleRegenerate}
+              onSpeak={handleSpeak}
             />
             <div className="chat-dock">{composer('dock')}</div>
           </>
         ) : (
           <div className="welcome-stage">
             <div className="welcome-scroll">
-              <WelcomeScreen name={profile.name} />
+              <WelcomeScreen name={profile.name} onPrompt={(text) => { setDraft(text); inputRef.current?.focus(); }} />
             </div>
             <div className="welcome-dock">{composer('home')}</div>
           </div>
         )}
       </main>
 
-      {!profile.onboarded && (
-        <ProfileSetup
-          theme={settings.theme === 'light' ? 'light' : 'dark'}
-          onThemeChange={(theme) => patchSettings({ theme })}
-          onContinue={(name) => setProfile({ name, onboarded: true })}
-          onSkip={() => setProfile({ name: '', onboarded: true })}
-        />
+      {!authUser && (
+        <AuthModal onAuth={(data) => setAuthUser({ id: data.user_id, username: data.username })} />
       )}
 
       {showSettings && (
         <SettingsModal
-          settings={settings} onChange={patchSettings} profileName={profile.name}
-          onRenameProfile={(name) => setProfile((p) => ({ ...p, name }))}
+          settings={settings} onChange={patchSettings} profileName={profile.name} username={authUser?.username || ''} displayName={displayName} onDisplayNameChange={changeDisplayName}
           voices={voices} onRetryVoices={loadVoices} storageError={history.storageError}
           onClearHistory={() => setConfirm({ kind: 'clear' })} onClose={() => setShowSettings(false)}
+          onLogout={() => setConfirm({ kind: 'signout' })}
         />
       )}
 

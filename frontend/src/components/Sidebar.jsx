@@ -97,7 +97,7 @@ export default function Sidebar({ conversations, activeId, collapsed, mobileOpen
         <div className="sidebar-head">
           <div className="brand">
             <img src={logo} alt="" width="28" height="28" />
-            {!collapsed && <span className="brand-name">Aether AI</span>}
+            {!collapsed && <span className="brand-name">Aeter AI</span>}
           </div>
           <button className="icon-btn mobile-only" onClick={onCloseMobile} aria-label="Close sidebar"><X size={20} /></button>
         </div>
@@ -130,7 +130,7 @@ export default function Sidebar({ conversations, activeId, collapsed, mobileOpen
                   {!collapsed && <span className="profile-name">{profile.name || 'Guest'}</span>}
                 </button>
                 {profileMenu && (
-                  <ProfileMenu name={profile.name} onRename={onRenameProfile} onSettings={onOpenSettings} onClearHistory={onClearHistory} onResetProfile={onResetProfile} onClose={() => setProfileMenu(false)} />
+                  <ProfileMenu name={profile.name} onSettings={onOpenSettings} onClearHistory={onClearHistory} onResetProfile={onResetProfile} onClose={() => setProfileMenu(false)} />
                 )}
               </div>
               {!collapsed && <button className="icon-btn" onClick={onOpenSettings} aria-label="Settings"><Settings size={20} /></button>}

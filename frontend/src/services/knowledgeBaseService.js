@@ -1,10 +1,8 @@
 import { ENDPOINTS, ApiError, apiUrl, request } from './api';
+import { getToken } from './authService';
 
-export async function listKnowledgeBaseDocuments(userId, signal) {
-  const response = await request(ENDPOINTS.knowledgeBaseDocuments, {
-    signal,
-    headers: { 'X-Knowledge-Base-User': userId },
-  });
+export async function listKnowledgeBaseDocuments(signal) {
+  const response = await request(ENDPOINTS.knowledgeBaseDocuments, { signal });
   const data = await response.json();
   if (!Array.isArray(data?.documents)) {
     throw new ApiError('The knowledge-base endpoint returned an invalid document list.');
@@ -12,14 +10,15 @@ export async function listKnowledgeBaseDocuments(userId, signal) {
   return data.documents;
 }
 
-export function uploadKnowledgeBasePdf(file, userId, { onProgress, signal } = {}) {
+export function uploadKnowledgeBasePdf(file, { onProgress, signal } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const form = new FormData();
     form.append('files', file, file.name);
 
     xhr.open('POST', apiUrl(ENDPOINTS.knowledgeBaseUpload));
-    xhr.setRequestHeader('X-Knowledge-Base-User', userId);
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.responseType = 'json';
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable) {
@@ -27,10 +26,7 @@ export function uploadKnowledgeBasePdf(file, userId, { onProgress, signal } = {}
         return;
       }
       const progress = Math.min(100, Math.round((event.loaded / event.total) * 100));
-      onProgress?.({
-        status: progress >= 100 ? 'indexing' : 'uploading',
-        progress,
-      });
+      onProgress?.({ status: progress >= 100 ? 'indexing' : 'uploading', progress });
     };
     xhr.onload = () => {
       const data = xhr.response;
@@ -51,20 +47,16 @@ export function uploadKnowledgeBasePdf(file, userId, { onProgress, signal } = {}
     xhr.onerror = () => reject(new ApiError('Unable to connect to the backend while uploading the PDF.', { kind: 'network' }));
     xhr.onabort = () => reject(new ApiError('PDF upload cancelled.', { kind: 'abort' }));
     if (signal) {
-      if (signal.aborted) {
-        reject(new ApiError('PDF upload cancelled.', { kind: 'abort' }));
-        return;
-      }
+      if (signal.aborted) { reject(new ApiError('PDF upload cancelled.', { kind: 'abort' })); return; }
       signal.addEventListener('abort', () => xhr.abort(), { once: true });
     }
     xhr.send(form);
   });
 }
 
-export async function removeKnowledgeBaseDocument(documentId, userId, signal) {
+export async function removeKnowledgeBaseDocument(documentId, signal) {
   await request(`${ENDPOINTS.knowledgeBaseDocuments}/${encodeURIComponent(documentId)}`, {
     method: 'DELETE',
-    headers: { 'X-Knowledge-Base-User': userId },
     signal,
   });
 }

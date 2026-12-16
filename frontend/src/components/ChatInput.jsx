@@ -56,10 +56,10 @@ export default function ChatInput({ value, onChange, onSubmit, onStop, streaming
                 onClick={knowledgeBase.toggle}
                 aria-label="Add or manage documents"
                 aria-expanded={knowledgeBase.open}
-                title="Add or manage PDFs"
+                title="Add or manage documents"
                 disabled={recording || transcribing}
               >
-                <Plus className="kb-plus-icon" size={20} aria-hidden="true" />
+                <Plus className="kb-plus-icon" size={21} aria-hidden="true" />
                 {knowledgeBase.documents.length > 0 && <span className="kb-count">{knowledgeBase.documents.length}</span>}
               </button>
             )}
@@ -77,7 +77,7 @@ export default function ChatInput({ value, onChange, onSubmit, onStop, streaming
               <textarea
                 ref={inputRef} className="composer-input" rows={1} value={value}
                 onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}
-                placeholder={transcribing ? 'Transcribing your speech…' : 'Ask Aether AI'}
+                placeholder={transcribing ? 'Transcribing your speech…' : 'Ask Aeter AI'}
                 aria-label="Message" disabled={transcribing}
               />
             )}
@@ -92,9 +92,9 @@ export default function ChatInput({ value, onChange, onSubmit, onStop, streaming
             )}
             {streaming ? (
               <button type="button" className="round-btn" onClick={onStop} aria-label="Stop generating"><Square size={16} /></button>
-            ) : (
+            ) : trimmed ? (
               <button type="submit" className="round-btn send" disabled={!canSend} aria-label="Send message"><ArrowUp size={20} /></button>
-            )}
+            ) : null}
           </div>
         </div>
       </form>
