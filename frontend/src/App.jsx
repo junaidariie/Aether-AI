@@ -243,7 +243,7 @@ export default function App() {
         ) : (
           <div className="welcome-stage">
             <div className="welcome-scroll">
-              <WelcomeScreen name={profile.name} onPrompt={(text) => { setDraft(text); inputRef.current?.focus(); }} />
+              <WelcomeScreen name={profile.name} />
             </div>
             <div className="welcome-dock">{composer('home')}</div>
           </div>

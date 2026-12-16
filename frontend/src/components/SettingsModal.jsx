@@ -9,11 +9,11 @@ import { SPEED_OPTIONS } from '../utils/constants';
 
 const TABS = [
   { name: 'Appearance', Icon: Sun },
-  { name: 'Chat & memory', Icon: MessageSquare },
+  { name: 'Chat history', Icon: MessageSquare },
   { name: 'Speech-to-text', Icon: Mic },
   { name: 'Text-to-speech', Icon: Volume2 },
-  { name: 'About', Icon: Info },
   { name: 'Account', Icon: UserRound },
+  { name: 'About', Icon: Info },
 ];
 
 function Toggle({ id, label, hint, checked, onChange, disabled }) {
@@ -28,11 +28,9 @@ function Toggle({ id, label, hint, checked, onChange, disabled }) {
 function ThemePicker({ value, onChange }) {
   return (
     <div className="seg" role="radiogroup" aria-label="Theme">
-      {[['dark', Moon, 'Charcoal']].map(([v, Icon, label]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>
-          <Icon size={16} aria-hidden="true" /> {label}
-        </button>
-      ))}
+      <button type="button" role="radio" aria-checked={value === 'dark'} className={value === 'dark' ? 'on' : ''} onClick={() => onChange('dark')}>
+        <Moon size={16} aria-hidden="true" /> Dark
+      </button>
     </div>
   );
 }
@@ -101,7 +99,7 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
           <nav className="tabs" role="tablist" aria-label="Settings sections">
             {[
               { label: 'Preferences', items: TABS.slice(0, 4) },
-              { label: 'Workspace', items: TABS.slice(4) },
+              { label: 'More', items: TABS.slice(4) },
             ].map((group) => (
               <div className="settings-tab-group" key={group.label}>
                 <span className="settings-nav-label">{group.label}</span>
@@ -128,12 +126,22 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
           </nav>
           <div className="settings-panel" id="settings-panel" role="tabpanel" aria-labelledby={activeTabId}>
             {tab === 'Appearance' && (
-              <section className="settings-section">
+              <section className="settings-section settings-appearance">
                 <div>
                   <h3>Appearance</h3>
-                  <p className="muted small">A quieter space for your ideas.</p>
+                  <p className="muted small">A focused, dark workspace with fewer distractions.</p>
                 </div>
-                <div className="setting-col"><span className="label">Theme</span><ThemePicker value={settings.theme} onChange={(v) => onChange({ theme: v })} /><p className="muted small">A focused, low-glare workspace in charcoal and gray.</p></div>
+                <div className="appearance-card">
+                  <div className="appearance-preview" aria-hidden="true">
+                    <span /><span /><span />
+                    <i /><i />
+                  </div>
+                  <div className="appearance-card-copy">
+                    <strong>Dark appearance</strong>
+                    <p className="muted small">Deep black canvas with clear, comfortable text.</p>
+                  </div>
+                  <ThemePicker value={settings.theme} onChange={(v) => onChange({ theme: v })} />
+                </div>
               </section>
             )}
             {tab === 'Speech-to-text' && (
@@ -149,40 +157,42 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
               </section>
             )}
             {tab === 'Text-to-speech' && (
-              <section className="settings-section">
+              <section className="settings-section settings-speech">
                 <div>
                   <h3>Text-to-speech</h3>
                   <p className="muted small">Choose how written answers are read aloud.</p>
                 </div>
-                <div className="setting-col">
-                  <label htmlFor="s-voice-filter">Read-aloud voice</label>
-                  {voices.loading && <p className="muted small"><Loader2 size={14} className="spin" /> Loading voices from the backend…</p>}
-                  {voices.error && <p className="error-text" role="alert">{voices.error} <button className="link-btn" onClick={onRetryVoices}>Retry</button></p>}
-                  <input id="s-voice-filter" className="field" placeholder="Filter voices (e.g. en-US, Jenny)" value={voiceFilter} onChange={(e) => setVoiceFilter(e.target.value)} disabled={!voices.list.length} />
-                  <select className="field" aria-label="Voice" value={settings.voice} onChange={(e) => onChange({ voice: e.target.value })}>
-                    {filteredVoices.length === 0 && <option value={settings.voice}>{settings.voice}</option>}
-                    {filteredVoices.map((v) => <option key={v.id} value={v.id}>{v.id}{v.gender ? ` (${v.gender})` : ''}</option>)}
-                  </select>
-                  {!voices.list.length && !voices.loading && <p className="muted small">Voice list unavailable. Only the backend's default voice is offered.</p>}
-                </div>
-                <div className="setting-col">
-                  <label htmlFor="s-speed">Speech speed</label>
-                  <select id="s-speed" className="field" value={settings.speed} onChange={(e) => onChange({ speed: Number(e.target.value) })}>
-                    {SPEED_OPTIONS.map((s) => <option key={s} value={s}>{s}x</option>)}
-                  </select>
-                </div>
-                <div className="setting-col">
-                  <label htmlFor="s-volume">Speech volume <output htmlFor="s-volume">{Math.round((settings.volume ?? 1) * 100)}%</output></label>
-                  <input id="s-volume" className="range-field" type="range" min="0" max="2" step="0.1" value={settings.volume ?? 1} onChange={(e) => onChange({ volume: Number(e.target.value) })} />
-                  <p className="muted small">100% is the default. Adjust from silent to 200%.</p>
+                <div className="settings-tts-grid">
+                  <div className="setting-col tts-voice">
+                    <label htmlFor="s-voice-filter">Read-aloud voice</label>
+                    {voices.loading && <p className="muted small"><Loader2 size={14} className="spin" /> Loading voices from the backend…</p>}
+                    {voices.error && <p className="error-text" role="alert">{voices.error} <button className="link-btn" onClick={onRetryVoices}>Retry</button></p>}
+                    <input id="s-voice-filter" className="field" placeholder="Filter voices (e.g. en-US, Jenny)" value={voiceFilter} onChange={(e) => setVoiceFilter(e.target.value)} disabled={!voices.list.length} />
+                    <select className="field" aria-label="Voice" value={settings.voice} onChange={(e) => onChange({ voice: e.target.value })}>
+                      {filteredVoices.length === 0 && <option value={settings.voice}>{settings.voice}</option>}
+                      {filteredVoices.map((v) => <option key={v.id} value={v.id}>{v.id}{v.gender ? ` (${v.gender})` : ''}</option>)}
+                    </select>
+                    {!voices.list.length && !voices.loading && <p className="muted small">Voice list unavailable. Only the backend's default voice is offered.</p>}
+                  </div>
+                  <div className="setting-col">
+                    <label htmlFor="s-speed">Speech speed</label>
+                    <select id="s-speed" className="field" value={settings.speed} onChange={(e) => onChange({ speed: Number(e.target.value) })}>
+                      {SPEED_OPTIONS.map((s) => <option key={s} value={s}>{s}x</option>)}
+                    </select>
+                  </div>
+                  <div className="setting-col">
+                    <label htmlFor="s-volume">Speech volume <output htmlFor="s-volume">{Math.round((settings.volume ?? 1) * 100)}%</output></label>
+                    <input id="s-volume" className="range-field" type="range" min="0" max="2" step="0.1" value={settings.volume ?? 1} onChange={(e) => onChange({ volume: Number(e.target.value) })} />
+                    <p className="muted small">100% is the default. Adjust from silent to 200%.</p>
+                  </div>
                 </div>
                 <Toggle id="s-auto" label="Read answers aloud automatically" checked={settings.autoRead} onChange={(v) => onChange({ autoRead: v })} />
               </section>
             )}
-            {tab === 'Chat & memory' && (
-              <section className="settings-section">
+            {tab === 'Chat history' && (
+              <section className="settings-section settings-history">
                 <div>
-                  <h3>Chat &amp; memory</h3>
+                  <h3>Chat history</h3>
                   <p className="muted small">Conversations are kept in this browser. IP addresses are not used to identify or separate people.</p>
                 </div>
                 <Toggle id="s-enter" label="Enter to send" hint={settings.enterToSend ? 'Shift+Enter inserts a new line.' : 'Ctrl/Cmd+Enter sends; Enter inserts a new line.'} checked={settings.enterToSend} onChange={(v) => onChange({ enterToSend: v })} />
@@ -211,20 +221,20 @@ export default function SettingsModal({ settings, onChange, profileName, usernam
                   <p className="muted small">The stack uses a React frontend, FastAPI backend, LangGraph supervisor/agents, and a Pinecone-backed retrieval pipeline for PDF knowledge.</p>
                 </div>
                 <div>
-                <h4>Connect</h4>
-                <p>Follow the work and explore what’s being built.</p>
-                <div className="settings-contacts">
-                  <a className="settings-contact" href="https://github.com/junaidariie" target="_blank" rel="noopener noreferrer">
-                    <span className="settings-contact-icon"><Github size={19} aria-hidden="true" /></span>
-                    <span className="settings-contact-copy"><strong>GitHub</strong><small>github.com/junaidariie</small></span>
-                    <ExternalLink size={16} aria-hidden="true" />
-                  </a>
-                  <a className="settings-contact" href="https://www.instagram.com/junaidariie/" target="_blank" rel="noopener noreferrer">
-                    <span className="settings-contact-icon"><Instagram size={19} aria-hidden="true" /></span>
-                    <span className="settings-contact-copy"><strong>Instagram</strong><small>instagram.com/junaidariie</small></span>
-                    <ExternalLink size={16} aria-hidden="true" />
-                  </a>
-                </div>
+                  <h4>Connect</h4>
+                  <p>Follow the work and explore what’s being built.</p>
+                  <div className="settings-contacts">
+                    <a className="settings-contact" href="https://github.com/junaidariie" target="_blank" rel="noopener noreferrer">
+                      <span className="settings-contact-icon"><Github size={19} aria-hidden="true" /></span>
+                      <span className="settings-contact-copy"><strong>GitHub</strong><small>github.com/junaidariie</small></span>
+                      <ExternalLink size={16} aria-hidden="true" />
+                    </a>
+                    <a className="settings-contact" href="https://www.instagram.com/junaidariie/" target="_blank" rel="noopener noreferrer">
+                      <span className="settings-contact-icon"><Instagram size={19} aria-hidden="true" /></span>
+                      <span className="settings-contact-copy"><strong>Instagram</strong><small>instagram.com/junaidariie</small></span>
+                      <ExternalLink size={16} aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
               </section>
             )}
