@@ -1,151 +1,231 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, MessageSquare, MoreVertical, Pencil, Trash2, Pin, PinOff, Settings, X, MapPin, Loader2 } from 'lucide-react';
-import logo from '../assets/logo.svg';
-import ProfileMenu from './ProfileMenu';
-
-function ConversationItem({ conv, active, onSelect, onRename, onDelete, onTogglePin }) {
-  const [menu, setMenu] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(conv.title);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!menu) return undefined;
-    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setMenu(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setMenu(false); };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
-  }, [menu]);
-
-  const commit = (e) => { e?.preventDefault(); onRename(conv.id, value); setEditing(false); };
-
-  return (
-    <li className={`conv ${active ? 'active' : ''}`} ref={ref}>
-      {editing ? (
-        <form className="conv-edit" onSubmit={commit}>
-          <input className="field" autoFocus value={value} maxLength={80} onChange={(e) => setValue(e.target.value)} onBlur={commit} aria-label="Conversation title" />
-        </form>
-      ) : (
-        <button className="conv-main" onClick={() => onSelect(conv.id)} aria-current={active ? 'true' : undefined} title={conv.title}>
-          {conv.pinned ? <Pin size={14} aria-label="Pinned" /> : <MessageSquare size={14} aria-hidden="true" />}
-          <span className="conv-title">{conv.title}</span>
-        </button>
-      )}
-      {!editing && (
-        <button className="icon-btn conv-more" aria-label={`Options for ${conv.title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-          <MoreVertical size={16} />
-        </button>
-      )}
-      {menu && (
-        <div className="popover conv-menu" role="menu">
-          <button role="menuitem" className="menu-item" onClick={() => { setMenu(false); setValue(conv.title); setEditing(true); }}><Pencil size={15} /> Rename</button>
-          <button role="menuitem" className="menu-item" onClick={() => { setMenu(false); onTogglePin(conv.id); }}>
-            {conv.pinned ? <><PinOff size={15} /> Unpin</> : <><Pin size={15} /> Pin</>}
-          </button>
-          <button role="menuitem" className="menu-item danger" onClick={() => { setMenu(false); onDelete(conv.id); }}><Trash2 size={15} /> Delete</button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-export default function Sidebar({ conversations, activeId, collapsed, mobileOpen, profile, onNew, onSelect, onRename, onDelete, onTogglePin, onCloseMobile, onOpenSettings, onRenameProfile, onClearHistory, onResetProfile }) {
-  const [profileMenu, setProfileMenu] = useState(false);
-  const [location, setLocation] = useState('');
-  const [locationStatus, setLocationStatus] = useState('loading');
-  const list = conversations
-    .filter((c) => c.messages.length > 0)
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
-  const initial = (profile.name || 'G').trim().charAt(0).toUpperCase();
-
-  const loadLocation = useCallback(async (signal) => {
-    try {
-      const response = await fetch('https://ipapi.co/json/', {
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-        signal,
-      });
-      if (!response.ok) throw new Error(`Location lookup failed (${response.status}).`);
-      const data = await response.json();
-      if (data.error) throw new Error(data.reason || 'Location lookup is unavailable.');
-      const details = [data.city, data.region, data.country_name]
-        .filter((part, index, parts) => typeof part === 'string' && part && parts.indexOf(part) === index);
-      if (!details.length) throw new Error('The provider did not return a location.');
-      setLocation(details.join(', '));
-      setLocationStatus('ready');
-    } catch (error) {
-      if (error.name === 'AbortError') return;
-      setLocationStatus('unavailable');
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
-    loadLocation(controller.signal).finally(() => window.clearTimeout(timeout));
-    return () => {
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [loadLocation]);
-
-  return (
-    <>
-      {mobileOpen && <div className="backdrop" onClick={onCloseMobile} aria-hidden="true" />}
-      <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'open' : ''}`} aria-label="Conversations">
-        <div className="sidebar-head">
-          <div className="brand">
-            <img src={logo} alt="" width="28" height="28" />
-            {!collapsed && <span className="brand-name">Aether AI</span>}
-          </div>
-          <button className="icon-btn mobile-only" onClick={onCloseMobile} aria-label="Close sidebar"><X size={20} /></button>
-        </div>
-
-        <button className="new-chat" onClick={onNew} aria-label="New chat">
-          <Plus size={20} />{!collapsed && <span>New chat</span>}
-        </button>
-
-        {!collapsed && (
-          <nav className="conv-nav" aria-label="Recent conversations">
-            <h2 className="section-label">Recent</h2>
-            {list.length === 0 ? (
-              <p className="muted small pad">Your conversations will appear here. They are saved only in this browser.</p>
-            ) : (
-              <ul className="conv-list">
-                {list.map((c) => (
-                  <ConversationItem key={c.id} conv={c} active={c.id === activeId} onSelect={onSelect} onRename={onRename} onDelete={onDelete} onTogglePin={onTogglePin} />
-                ))}
-              </ul>
-            )}
-          </nav>
+import { useState } from "react";
+import { motion as M } from "motion/react";
+import {
+  PanelLeft,
+  SquarePen,
+  Pin,
+  PinOff,
+  Ellipsis,
+  Pencil,
+  Settings,
+  LogOut,
+  ChevronsUpDown,
+  X,
+} from "lucide-react";
+import { Logo } from "./Common";
+import {
+  spring,
+  InlineEdit,
+  HoldConfirm,
+  OriginMenu,
+  ExpandSearch,
+  useUI,
+} from "./motion";
+export default function Sidebar({
+  h,
+  small,
+  toggle,
+  newChat,
+  switchTo,
+  remove,
+  settings,
+  mobile,
+  shown,
+}) {
+  const [search, find] = useState(""),
+    [edit, set] = useState(null);
+  const { name, user, signOut } = useUI();
+  const chats = h.list
+    .filter(
+      (c) =>
+        (c.messages.length || c.hasDocs || c.renamed || c.pinned) &&
+        c.title.toLowerCase().includes(search.toLowerCase()),
+    )
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  function item(c) {
+    const active = c.id === h.id;
+    return (
+      <div className={"thread " + (active ? "active" : "")} key={c.id}>
+        {active && <M.i layoutId="current" transition={spring} />}
+        {edit === c.id ? (
+          <InlineEdit
+            label="Conversation title"
+            value={c.title}
+            cancel={() => set(null)}
+            save={(title) => {
+              h.patch(c.id, (v) => ({ ...v, title, renamed: true }));
+              set(null);
+            }}
+          />
+        ) : (
+          <>
+            <button
+              className="threadName"
+              aria-current={active}
+              title={c.title}
+              onClick={() => (active ? set(c.id) : switchTo(c.id))}
+            >
+              {c.pinned && (
+                <M.span
+                  initial={{ scale: 0.5 }}
+                  animate={{ scale: 1 }}
+                  transition={spring}
+                >
+                  <Pin />
+                </M.span>
+              )}
+              <span className="ell">{c.title}</span>
+            </button>
+            <OriginMenu
+              className="icon more"
+              label={"Actions for " + c.title}
+              side
+              trigger={<Ellipsis />}
+            >
+              {(close) => [
+                <button
+                  onClick={() => {
+                    close();
+                    set(c.id);
+                  }}
+                >
+                  <Pencil />
+                  Rename
+                </button>,
+                <button
+                  onClick={() => {
+                    close();
+                    h.patch(c.id, (v) => ({ ...v, pinned: !v.pinned }));
+                  }}
+                >
+                  {c.pinned ? <PinOff /> : <Pin />}
+                  {c.pinned ? "Unpin" : "Pin"}
+                </button>,
+                <HoldConfirm
+                  label="Delete conversation"
+                  action={() => {
+                    close();
+                    remove(c.id);
+                  }}
+                />,
+              ]}
+            </OriginMenu>
+          </>
         )}
-
-        <div className="sidebar-foot">
-          <div className="sidebar-foot-content">
-            <div className="sidebar-foot-row">
-              <div className="profile-wrap">
-                <button className="profile-btn" onClick={() => setProfileMenu((v) => !v)} aria-haspopup="menu" aria-expanded={profileMenu} aria-label="Profile menu">
-                  <span className="avatar">{initial}</span>
-                  {!collapsed && <span className="profile-name">{profile.name || 'Guest'}</span>}
-                </button>
-                {profileMenu && (
-                  <ProfileMenu name={profile.name} onSettings={onOpenSettings} onClearHistory={onClearHistory} onResetProfile={onResetProfile} onClose={() => setProfileMenu(false)} />
-                )}
-              </div>
-              {!collapsed && <button className="icon-btn" onClick={onOpenSettings} aria-label="Settings"><Settings size={20} /></button>}
-            </div>
-            {!collapsed && (
-              <div className="sidebar-location" role="status" title="Approximate location based on your public IP address">
-                <MapPin size={14} aria-hidden="true" />
-                {locationStatus === 'loading'
-                  ? <><Loader2 size={13} className="spin" aria-hidden="true" /><span>Finding location…</span></>
-                  : <span>{locationStatus === 'ready' ? location : 'Location unavailable'}</span>}
-              </div>
-            )}
-          </div>
+      </div>
+    );
+  }
+  return (
+    <M.aside
+      className={small ? "mini" : ""}
+      aria-label="Conversations"
+      aria-modal={(mobile && shown) || undefined}
+      role={mobile ? "dialog" : undefined}
+      inert={mobile && !shown ? "" : undefined}
+      initial={false}
+      animate={{
+        width: mobile ? "min(86vw,320px)" : small ? 70 : 272,
+        x: mobile && !shown ? "-101%" : "0%",
+      }}
+      transition={{ ...spring, delay: small ? 0.09 : 0 }}
+    >
+      <div className="sideHead">
+        {!small && <Logo />}
+        <button
+          aria-label={
+            mobile
+              ? "Close sidebar"
+              : small
+                ? "Expand sidebar"
+                : "Collapse sidebar"
+          }
+          className="icon"
+          onClick={toggle}
+        >
+          {mobile ? <X /> : <PanelLeft />}
+        </button>
+      </div>
+      <button className="sideNew" onClick={newChat} aria-label="New chat">
+        <SquarePen />
+        {!small && "New chat"}
+      </button>
+      <M.div
+        className="sideMid"
+        animate={{ opacity: small ? 0 : 1 }}
+        transition={{ duration: 0.11 }}
+        inert={small ? "" : undefined}
+      >
+        <div className="row searchRow">
+          <span>Conversations</span>
+          <ExpandSearch
+            shortcut
+            label="Search chats"
+            value={search}
+            onChange={find}
+          />
         </div>
-      </aside>
-    </>
+        <div className="threads">
+          {chats.filter((c) => c.pinned).map(item)}
+          {chats.some((c) => c.pinned) && <hr />}
+          {chats.filter((c) => !c.pinned).map(item)}
+          {!chats.length && (
+            <div className="emptyHistory">
+              {search
+                ? "No matching chats"
+                : "Your conversations will appear here."}
+            </div>
+          )}
+        </div>
+      </M.div>
+      <div className="profile">
+        <OriginMenu
+          label="Profile menu"
+          className="profileTrigger"
+          trigger={
+            <>
+              <M.span
+                className="avatar"
+                key={name}
+                initial={{ scale: 0.94, opacity: 0.7 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={spring}
+              >
+                {Array.from(name)[0].toUpperCase()}
+              </M.span>
+              {!small && (
+                <>
+                  <div className="grow">
+                    <strong className="ell">{name}</strong>
+                    <small className="ell">@{user.username}</small>
+                  </div>
+                  <ChevronsUpDown />
+                </>
+              )}
+            </>
+          }
+        >
+          {(close) => [
+            <button
+              onClick={() => {
+                close();
+                settings();
+              }}
+            >
+              <Settings />
+              Settings
+            </button>,
+            <button
+              onClick={() => {
+                close();
+                signOut();
+              }}
+            >
+              <LogOut />
+              Sign out
+            </button>,
+          ]}
+        </OriginMenu>
+      </div>
+    </M.aside>
   );
 }

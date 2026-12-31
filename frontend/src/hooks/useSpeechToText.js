@@ -1,107 +1,115 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { transcribeAudio } from '../services/speechService';
-
-const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-
-export function useSpeechToText({ translation, onResult }) {
-  const [status, setStatus] = useState('idle'); // idle | recording | transcribing
-  const [error, setError] = useState('');
-  const [seconds, setSeconds] = useState(0);
-  const recorderRef = useRef(null);
-  const streamRef = useRef(null);
-  const chunksRef = useRef([]);
-  const tickRef = useRef(null);
-  const abortRef = useRef(null);
-  const cancelledRef = useRef(false);
-  const onResultRef = useRef(onResult);
-  useEffect(() => { onResultRef.current = onResult; }, [onResult]);
-
-  const supported = typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
-
-  const cleanup = useCallback(() => {
-    clearInterval(tickRef.current);
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    recorderRef.current = null;
-    chunksRef.current = [];
-  }, []);
-
-  const start = useCallback(async () => {
-    setError('');
-    if (!supported) {
-      setError('Audio recording is not supported in this browser. You can still type your message.');
-      return;
+import { useEffect, useRef, useState } from "react";
+import { transcribe } from "../services/speechService";
+export function useSpeechToText(language, insert, notify) {
+  const [state, set] = useState("idle"),
+    [error, shake] = useState(0),
+    job = useRef(),
+    bars = useRef(),
+    detected = useRef();
+  function release(j) {
+    cancelAnimationFrame(j.frame);
+    j.stream?.getTracks().forEach((t) => t.stop());
+    j.ctx?.close().catch(() => {});
+    j.ctx = null;
+  }
+  function cancel() {
+    const j = job.current;
+    job.current = null;
+    if (j) {
+      j.ctrl.abort();
+      if (j.rec?.state === "recording") j.rec.stop();
+      release(j);
     }
-    const mimeType = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported?.(m));
-    if (!mimeType) {
-      setError('This browser cannot record in a supported audio format. You can still type your message.');
-      return;
-    }
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      setError(
-        err?.name === 'NotAllowedError' || err?.name === 'SecurityError'
-          ? 'Microphone permission was denied. Allow microphone access in your browser settings to dictate.'
-          : err?.name === 'NotFoundError'
-            ? 'No microphone was found on this device.'
-            : 'Could not access the microphone.'
-      );
-      return;
+    set("idle");
+  }
+  useEffect(() => cancel, []);
+  async function start() {
+    if (job.current) return;
+    const j = (job.current = { ctrl: new AbortController(), parts: [] });
+    function fail(e) {
+      if (j === job.current) {
+        cancel();
+        shake((x) => x + 1);
+        notify(
+          {
+            NotAllowedError:
+              "Microphone access denied. Allow it in browser settings.",
+            NotFoundError: "No microphone detected.",
+            NotReadableError: "Microphone in use or unavailable.",
+          }[e.name] || e.message,
+        );
+      }
     }
     try {
-      cancelledRef.current = false;
-      streamRef.current = stream;
-      const recorder = new MediaRecorder(stream, { mimeType });
-      recorderRef.current = recorder;
-      chunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
-      recorder.onerror = () => { setError('Recording failed. You can still type your message.'); cleanup(); setStatus('idle'); };
-      recorder.onstop = async () => {
-        const chunks = chunksRef.current;
-        const type = recorder.mimeType || mimeType;
-        cleanup();
-        if (cancelledRef.current) { setStatus('idle'); return; }
-        const blob = new Blob(chunks, { type });
-        if (!blob.size) { setError('No audio was captured.'); setStatus('idle'); return; }
-        setStatus('transcribing');
-        const controller = new AbortController();
-        abortRef.current = controller;
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+        throw Error(
+          "Microphone requires HTTPS or localhost and a supported browser.",
+        );
+      set("requesting");
+      j.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (j !== job.current) return release(j);
+      const mimeType = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ].find((t) => MediaRecorder.isTypeSupported(t));
+      if (!mimeType)
+        throw Error("This browser has no supported recording format.");
+      const rec = (j.rec = new MediaRecorder(j.stream, { mimeType }));
+      rec.ondataavailable = (e) => j.parts.push(e.data);
+      rec.onerror = (e) => fail(e.error);
+      rec.onstop = async () => {
+        if (j !== job.current) return;
+        release(j);
+        set("transcribing");
         try {
-          const result = await transcribeAudio(blob, { translation, signal: controller.signal });
-          if (!result.text) setError('No speech was recognized. Try again, or type your message.');
-          else onResultRef.current?.(result.text, { translated: result.translated });
-        } catch (err) {
-          if (err?.kind !== 'abort') setError(`Voice transcription failed${err?.message ? `: ${err.message}` : '.'} You can still type your message.`);
-        } finally {
-          abortRef.current = null;
-          setStatus('idle');
+          let r = await transcribe(
+            new Blob(j.parts, { type: mimeType }),
+            language,
+            j.ctrl.signal,
+          );
+          if (j === job.current) {
+            detected.current = r.detected_language;
+            insert(r.text.trim());
+            cancel();
+          }
+        } catch (e) {
+          fail(e);
         }
       };
-      recorder.start();
-      setSeconds(0);
-      tickRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
-      setStatus('recording');
-    } catch {
-      cleanup();
-      setError('Recording failed. You can still type your message.');
-      setStatus('idle');
+      rec.start();
+      set("recording");
+      if (window.AudioContext) {
+        const ctx = (j.ctx = new AudioContext()),
+          a = ctx.createAnalyser();
+        a.fftSize = 256;
+        ctx.createMediaStreamSource(j.stream).connect(a);
+        let arr = new Uint8Array(a.frequencyBinCount);
+        function draw() {
+          a.getByteFrequencyData(arr);
+          Array.from(bars.current?.children || []).forEach(
+            (b, i) =>
+              (b.style.transform =
+                "scaleY(" + (0.12 + arr[2 + i * 2] / 265) + ")"),
+          );
+          j.frame = requestAnimationFrame(draw);
+        }
+        draw();
+      }
+    } catch (e) {
+      fail(e);
     }
-  }, [supported, translation, cleanup]);
-
-  const stop = useCallback(() => {
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-  }, []);
-
-  const cancel = useCallback(() => {
-    cancelledRef.current = true;
-    abortRef.current?.abort();
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-    else setStatus('idle');
-  }, []);
-
-  useEffect(() => () => { cancelledRef.current = true; abortRef.current?.abort(); cleanup(); }, [cleanup]);
-
-  return { supported, status, error, seconds, start, stop, cancel, clearError: () => setError('') };
+  }
+  return {
+    state,
+    error,
+    start,
+    stop: () => {
+      if (job.current?.rec?.state === "recording") job.current.rec.stop();
+    },
+    cancel,
+    bars,
+    detected,
+  };
 }

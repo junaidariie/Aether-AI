@@ -5,7 +5,6 @@ langchain>=1.0,<2.0
 langgraph>=1.0,<2.0
 langchain-core
 langchain-community>=0.4
-langchain-groq>=0.3
 langsmith>=0.2
 langchain-tavily>=0.2
 langgraph-supervisor
@@ -47,16 +46,11 @@ pinecone
 langchain-pinecone
 
 # Embeddings
-langchain-huggingface
 langchain-text-splitters
 sentence-transformers
 torch>=2.0
 
 # =========================================================
-# Routing / Multi-Agent Framework
-# =========================================================
-laya
-
 # =========================================================
 # API & Backend Services
 # =========================================================
@@ -79,21 +73,14 @@ langgraph-checkpoint-sqlite
 aiosqlite
 
 # =========================================================
-# Speech-to-Text (STT)
+# Hosted AI and Bedrock integrations
 # =========================================================
-faster-whisper
-ctranslate2
-
-# =========================================================
-# Text-to-Speech (TTS)
-# =========================================================
-edge-tts
-ffmpeg-python
-
-# =========================================================
-# Audio Recording & Processing
-# =========================================================
-sounddevice
-soundfile
-scipy
-numpy
+google-genai>=3.2
+langchain-google-genai
+groq>=0.13
+boto3
+openai>=1.0
+faiss-cpu
+langchain-openai
+anthropic
+langchain_google_genai

@@ -1,112 +1,159 @@
-import { useCallback, useState } from 'react';
-import { listKnowledgeBaseDocuments, removeKnowledgeBaseDocument, uploadKnowledgeBasePdf } from '../services/knowledgeBaseService';
-
-const MAX_PDF_SIZE = 20 * 1024 * 1024;
-
-export function useKnowledgeBase() {
-  const [documents, setDocuments] = useState([]);
-  const [uploads, setUploads] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [removingId, setRemovingId] = useState(null);
-  const [error, setError] = useState('');
-  const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError('');
+import { useEffect, useRef, useState } from "react";
+import {
+  listDocs,
+  removeDoc,
+  status,
+  upload,
+  validate,
+} from "../services/knowledgeBaseService";
+import { uid } from "./useChatHistory";
+export function useKnowledgeBase(c, patch, notify) {
+  const [open, set] = useState(false),
+    [docs, show] = useState([]),
+    [loading, load] = useState(false),
+    [items, put] = useState([]),
+    [error, err] = useState(""),
+    [removing, lock] = useState(null);
+  const ctrl = useRef(),
+    version = useRef(0),
+    scope = c.threadId;
+  function available(v) {
+    patch(c.id, (x) => ({ ...x, hasDocs: v }));
+  }
+  function replace(d) {
+    available(!!d.length);
+    show(d);
+  }
+  function fail(e) {
+    err(e.message);
+    notify(e.message);
+  }
+  async function refresh() {
+    const { signal } = ctrl.current,
+      n = ++version.current;
+    load(true);
+    err("");
     try {
-      const result = await listKnowledgeBaseDocuments();
-      setDocuments(result);
-      setLoaded(true);
-      return result;
-    } catch (err) {
-      setError(err.message || 'Could not load uploaded documents.');
-      throw err;
+      let d = await listDocs(scope, signal);
+      if (!signal.aborted && version.current === n) replace(d);
+    } catch (e) {
+      if (!signal.aborted && version.current === n) fail(e);
     } finally {
-      setLoading(false);
+      if (!signal.aborted && version.current === n) load(false);
     }
-  }, []);
-
-  const toggle = useCallback(() => {
-    if (open) { setOpen(false); return; }
-    setOpen(true);
-    if (!loaded) void refresh().catch(() => {});
-  }, [open, loaded, refresh]);
-  const close = useCallback(() => setOpen(false), []);
-
-  const uploadFiles = useCallback(async (fileList) => {
-    setOpen(true);
-    setError('');
-    for (const file of Array.from(fileList)) {
-      const id = Math.random().toString(36).slice(2);
-      const failure = !file.name.toLowerCase().endsWith('.pdf')
-        ? 'Only PDF files are supported.'
-        : file.size > MAX_PDF_SIZE
-          ? 'PDFs must be 20 MB or smaller.'
-          : file.size === 0
-            ? 'This file is empty.'
-            : '';
-      const entry = { id, filename: file.name, status: failure ? 'error' : 'uploading', progress: 0, error: failure };
-      setUploads((current) => [...current, entry]);
-      if (failure) continue;
-
-      try {
-        await uploadKnowledgeBasePdf(file, {
-          onProgress: ({ status, progress }) => {
-            setUploads((current) => current.map((item) => item.id === id ? { ...item, status, progress } : item));
-          },
-        });
-        setUploads((current) => current.map((item) => item.id === id ? { ...item, status: 'complete', progress: 100 } : item));
-        setError('');
-        await refresh().catch(() => {});
-      } catch (err) {
-        setUploads((current) => current.map((item) => item.id === id ? { ...item, status: 'error', error: err.message } : item));
-        setError(err.message || `Could not upload ${file.name}.`);
+  }
+  useEffect(() => {
+    const a = (ctrl.current = new AbortController());
+    show([]);
+    put([]);
+    err("");
+    lock(null);
+    load(false);
+    if (!open && c.messages.length) {
+      const n = ++version.current;
+      status(scope, a.signal)
+        .then((r) => {
+          if (!a.signal.aborted && version.current === n)
+            available(!!r.has_documents);
+        })
+        .catch(() => {});
+    }
+    return () => a.abort();
+  }, [scope]);
+  useEffect(() => {
+    if (open) refresh();
+  }, [scope, open]);
+  const busy = items.some((x) => x.state === "busy");
+  async function add(input) {
+    if (busy || removing || !input.length) return;
+    set(true);
+    err("");
+    let rows = Array.from(input, (file) => {
+      let error = validate(file);
+      return {
+        file,
+        error,
+        id: uid(),
+        state: error ? "error" : "busy",
+        pct: 0,
+      };
+    });
+    put(rows);
+    let valid = rows.filter((r) => !r.error);
+    if (!valid.length) return;
+    const { signal } = ctrl.current;
+    try {
+      let results = await upload(
+        valid.map((x) => x.file),
+        scope,
+        (pct) => {
+          if (!signal.aborted)
+            put((list) =>
+              list.map((x) => (x.state === "busy" ? { ...x, pct } : x)),
+            );
+        },
+        signal,
+      );
+      if (signal.aborted) return;
+      let updated = rows.map((x) => {
+        if (x.error) return x;
+        const r = results[valid.indexOf(x)];
+        return {
+          ...x,
+          state: r?.success ? "success" : "error",
+          pct: 100,
+          chunks: r?.chunks,
+          error: r?.success ? null : r?.message || "Indexing failed.",
+        };
+      });
+      put(updated);
+      if (updated.some((x) => x.state === "success")) available(true);
+      if (updated.some((x) => x.error))
+        notify("Some PDFs could not be indexed.");
+      await refresh();
+    } catch (e) {
+      if (!signal.aborted) {
+        fail(e);
+        put(
+          rows.map((x) => ({
+            ...x,
+            state: "error",
+            error: x.error || e.message,
+          })),
+        );
       }
     }
-  }, [refresh]);
-
-  const remove = useCallback(async (document) => {
-    setRemovingId(document.id);
-    setError('');
+  }
+  async function remove(id) {
+    const { signal } = ctrl.current;
+    lock(id);
+    err("");
     try {
-      await removeKnowledgeBaseDocument(document.id);
-      setDocuments((current) => current.filter((item) => item.id !== document.id));
-    } catch (err) {
-      setError(err.message || `Could not remove ${document.filename}.`);
+      await removeDoc(id, signal);
+      if (!signal.aborted) {
+        replace(docs.filter((d) => (d.document_id ?? d.id) !== id));
+        put((list) => list.filter((x) => x.state !== "success"));
+        notify("Document removed.", true);
+      }
+    } catch (e) {
+      if (!signal.aborted) fail(e);
     } finally {
-      setRemovingId(null);
+      if (!signal.aborted) lock(null);
     }
-  }, []);
-
-  const dismissUpload = useCallback((id) => {
-    setUploads((current) => current.filter((item) => item.id !== id));
-  }, []);
-
-  const resetUser = useCallback(() => {
-    setDocuments([]);
-    setUploads([]);
-    setLoaded(false);
-    setError('');
-    setOpen(false);
-  }, []);
-
+  }
   return {
-    documents,
-    uploads,
-    loading,
-    removingId,
-    error,
     open,
-    toggle,
-    close,
-    uploadFiles,
+    set,
+    docs,
+    items,
+    loading,
+    refresh,
+    error,
+    clearError: () => err(""),
+    add,
     remove,
-    dismissUpload,
-    refresh: () => refresh().catch(() => {}),
-    loaded,
-    resetUser,
-    clearError: () => setError(''),
+    busy,
+    removing,
+    dismiss: (id) => put((list) => list.filter((x) => x.id !== id)),
   };
 }

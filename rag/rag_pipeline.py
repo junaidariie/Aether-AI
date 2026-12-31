@@ -7,11 +7,10 @@ import logging
 
 import torch
 from dotenv import load_dotenv
-from pinecone import Pinecone, ServerlessSpec
-from transformers import AutoTokenizer
+from pinecone import Pinecone
 from sentence_transformers import CrossEncoder
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_pinecone import PineconeVectorStore
 from langchain_community.retrievers import BM25Retriever
 from langchain_community.document_loaders import PyPDFLoader
@@ -23,11 +22,13 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-INDEX_NAME = "bot"
+INDEX_NAME = os.getenv("PINECONE_INDEX_NAME", "bot")
+EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-embedding-001")
+EMBEDDING_DIMENSIONS = int(os.getenv("GEMINI_EMBEDDING_DIMENSIONS", "768"))
 
-# Chunking (measured in tokens of the embedding model's tokenizer)
-CHUNK_SIZE = 256
-CHUNK_OVERLAP = 40
+# Chunking uses characters because Gemini is a remote embedding service.
+CHUNK_SIZE = 1200
+CHUNK_OVERLAP = 200
 MIN_CHUNK_CHARS = 30
 SEPARATORS = ["\n\n", "\n", ". ", "? ", "! ", "; ", ", ", " ", ""]
 
@@ -53,7 +54,7 @@ class RagPipeline:
     def __init__(
         self,
         index_name=INDEX_NAME,
-        embedding_model="BAAI/bge-base-en-v1.5",
+        embedding_model=None,
         reranker_model="cross-encoder/ms-marco-MiniLM-L-12-v2",
     ):
         api_key = os.getenv("PINECONE_API_KEY")
@@ -66,14 +67,20 @@ class RagPipeline:
 
         # Per-owner caches: chunks (for BM25) and the BM25 retriever built from them
         self._owner_docs: dict[str, list[Document]] = {}
-        self._bm25: dict[str, BM25Retriever] = {}
+        self._bm25: dict[tuple[str, str], BM25Retriever] = {}
 
+        self.namespace = os.getenv("PINECONE_NAMESPACE", "aether-gemini-embedding-v1")
         self._ensure_index()
 
-        logger.info("Loading embedding model...")
-        self.embeddings = HuggingFaceEmbeddings(model_name=embedding_model)
-        self.tokenizer = AutoTokenizer.from_pretrained(embedding_model)
-        logger.info("Embedding model loaded successfully.")
+        logger.info("Configuring Google Gemini embeddings...")
+        google_api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+        if not google_api_key:
+            raise RuntimeError("GOOGLE_API_KEY is required for Gemini embeddings.")
+        self.embeddings = GoogleGenerativeAIEmbeddings(
+            model=embedding_model or EMBEDDING_MODEL,
+            google_api_key=google_api_key,
+            output_dimensionality=EMBEDDING_DIMENSIONS,
+        )
 
         logger.info(f"Loading CrossEncoder reranker model ({reranker_model})...")
         self.cross_encoder = CrossEncoder(reranker_model, max_length=512)
@@ -87,21 +94,19 @@ class RagPipeline:
     def _ensure_index(self):
         try:
             if self.index_name not in self.pc.list_indexes().names():
-                logger.info(f"Creating Pinecone index: {self.index_name}")
-
-                self.pc.create_index(
-                    name=self.index_name,
-                    dimension=768,
-                    metric="cosine",
-                    spec=ServerlessSpec(cloud="aws", region="us-east-1"),
+                raise RuntimeError(
+                    f"Pinecone index '{self.index_name}' does not exist. The project has "
+                    "reached its serverless-index limit. Set PINECONE_INDEX_NAME to an "
+                    f"existing {EMBEDDING_DIMENSIONS}-dimensional index; Gemini vectors "
+                    "use a separate PINECONE_NAMESPACE."
                 )
-
-                while not self.pc.describe_index(self.index_name).status["ready"]:
-                    time.sleep(1)
-
-                logger.info("Pinecone index created and ready.")
-            else:
-                logger.info(f"Pinecone index '{self.index_name}' already exists.")
+            description = self.pc.describe_index(self.index_name)
+            dimension = description.dimension
+            if dimension != EMBEDDING_DIMENSIONS:
+                raise RuntimeError(
+                    f"Pinecone index '{self.index_name}' has dimension {dimension}; "
+                    f"Gemini embeddings require {EMBEDDING_DIMENSIONS}. Select a compatible index."
+                )
 
         except Exception:
             logger.exception("Error ensuring index existence.")
@@ -111,16 +116,18 @@ class RagPipeline:
         return PineconeVectorStore(
             index=self.pc.Index(self.index_name),
             embedding=self.embeddings,
+            namespace=self.namespace,
         )
 
     @traceable(name="_iter_owner_vectors", run_type="chain")
-    def _iter_owner_vectors(self, owner_id: str):
+    def _iter_owner_vectors(self, owner_id: str, namespace: str | None = None):
         """Yield the metadata dict of every vector belonging to one owner."""
         index = self.pc.Index(self.index_name)
 
-        for id_batch in index.list():
+        selected_namespace = self.namespace if namespace is None else namespace
+        for id_batch in index.list(namespace=selected_namespace):
             for offset in range(0, len(id_batch), 1000):
-                response = index.fetch(ids=id_batch[offset:offset + 1000])
+                response = index.fetch(ids=id_batch[offset:offset + 1000], namespace=selected_namespace)
                 for vector in response.vectors.values():
                     metadata = dict(vector.metadata or {})
                     if metadata.get("owner_id") == owner_id:
@@ -145,14 +152,16 @@ class RagPipeline:
         return self._owner_docs[owner_id]
 
     @traceable(name="_get_bm25", run_type="chain")
-    def _get_bm25(self, owner_id: str):
-        if owner_id not in self._bm25:
-            docs = self._get_owner_docs(owner_id)
+    def _get_bm25(self, owner_id: str, thread_id: str = ""):
+        cache_key = (owner_id, thread_id)
+        if cache_key not in self._bm25:
+            docs = [doc for doc in self._get_owner_docs(owner_id)
+                    if not thread_id or doc.metadata.get("thread_id") == thread_id]
             if not docs:
                 return None
-            self._bm25[owner_id] = BM25Retriever.from_documents(docs)
+            self._bm25[cache_key] = BM25Retriever.from_documents(docs)
 
-        return self._bm25[owner_id]
+        return self._bm25[cache_key]
 
     # ==========================================
     # INGESTION HELPERS
@@ -172,11 +181,10 @@ class RagPipeline:
 
     @traceable(name="_split_docs", run_type="chain")
     def _split_docs(self, docs, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP):
-        """Recursive splitting (paragraph > line > sentence > clause > word), sized in tokens."""
+        """Recursive splitting (paragraph > line > sentence > clause > word)."""
         logger.info("Splitting documents into chunks...")
 
-        splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
-            self.tokenizer,
+        splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
             separators=SEPARATORS,
@@ -209,9 +217,12 @@ class RagPipeline:
     # RETRIEVAL
     # ==========================================
 
-    def _dense_retriever(self, owner_id: str, k=DENSE_K):
+    def _dense_retriever(self, owner_id: str, thread_id: str = "", k=DENSE_K):
+        metadata_filter = {"owner_id": owner_id}
+        if thread_id:
+            metadata_filter["thread_id"] = thread_id
         return self._vector_store().as_retriever(
-            search_kwargs={"k": k, "filter": {"owner_id": owner_id}}
+            search_kwargs={"k": k, "filter": metadata_filter}
         )
 
     @traceable(name="rag_hybrid_retrieval", run_type="retriever", tags=["rag", "retrieval"], metadata={"component": "rag_pipeline", "stage": "hybrid_retrieval"})
@@ -219,6 +230,7 @@ class RagPipeline:
         self,
         query: str,
         owner_id: str,
+        thread_id: str = "",
         dense_k=DENSE_K,
         sparse_k=SPARSE_K,
         rrf_k=RRF_K,
@@ -229,7 +241,7 @@ class RagPipeline:
             dense_docs = []
             retrieval_errors = []
             try:
-                dense_docs = self._dense_retriever(owner_id, k=dense_k).invoke(query)
+                dense_docs = self._dense_retriever(owner_id, thread_id, k=dense_k).invoke(query)
                 logger.info(f"Dense retrieval returned {len(dense_docs)} documents.")
             except Exception as exc:
                 logger.exception("Dense retrieval failed.")
@@ -238,7 +250,7 @@ class RagPipeline:
             # ---------- BM25 ----------
             bm25_docs = []
             try:
-                bm25 = self._get_bm25(owner_id)
+                bm25 = self._get_bm25(owner_id, thread_id)
                 if bm25:
                     bm25.k = sparse_k
                     bm25_docs = bm25.invoke(query)
@@ -251,7 +263,10 @@ class RagPipeline:
                 retrieval_errors
                 and not dense_docs
                 and not bm25_docs
-                and self._owner_docs.get(owner_id)
+                and any(
+                    not thread_id or doc.metadata.get("thread_id") == thread_id
+                    for doc in self._owner_docs.get(owner_id, [])
+                )
             ):
                 raise RuntimeError(
                     "Knowledge-base retrieval returned no results after a retrieval error."
@@ -348,6 +363,7 @@ class RagPipeline:
         document_id: str | None = None,
         *,
         owner_id: str,
+        thread_id: str = "",
     ) -> dict:
         """Load, split, and index a PDF."""
 
@@ -374,6 +390,7 @@ class RagPipeline:
                 doc.metadata["filename"] = display_name
                 doc.metadata["document_id"] = document_id
                 doc.metadata["owner_id"] = owner_id
+                doc.metadata["thread_id"] = thread_id
                 doc.metadata["page"] = doc.metadata.get("page", page_number)
 
             split_chunks = self._split_docs(
@@ -397,7 +414,7 @@ class RagPipeline:
             self._add_docs(split_chunks)
 
             owner_docs.extend(split_chunks)
-            self._bm25.pop(owner_id, None)  # rebuilt lazily on next query
+            self._bm25.pop((owner_id, thread_id), None)
 
             logger.info("Ingestion completed for: %s", pdf_path)
 
@@ -420,8 +437,9 @@ class RagPipeline:
             }
 
     @traceable(name="list_documents", run_type="chain")
-    def list_documents(self, owner_id: str) -> list[dict]:
+    def list_documents(self, owner_id: str, thread_id: str = "") -> list[dict]:
         """Return uploaded documents, including chunks not yet visible in the index."""
+        self._get_owner_docs(owner_id)
         chunks_by_id = {}
         for metadata in self._iter_owner_vectors(owner_id):
             vector_id = metadata.get("vector_id")
@@ -436,6 +454,8 @@ class RagPipeline:
 
         documents = {}
         for metadata in chunks_by_id.values():
+            if thread_id and metadata.get("thread_id") != thread_id:
+                continue
             document_id = metadata.get("document_id")
             if not document_id:
                 continue
@@ -464,7 +484,12 @@ class RagPipeline:
     def delete_document(self, document_id: str, owner_id: str) -> None:
         """Delete one indexed document without affecting other uploads."""
         self.pc.Index(self.index_name).delete(
-            filter={"document_id": document_id, "owner_id": owner_id}
+            filter={"document_id": document_id, "owner_id": owner_id},
+            namespace=self.namespace,
+        )
+        self.pc.Index(self.index_name).delete(
+            filter={"document_id": document_id, "owner_id": owner_id},
+            namespace="",
         )
 
         if owner_id in self._owner_docs:
@@ -472,21 +497,27 @@ class RagPipeline:
                 doc for doc in self._owner_docs[owner_id]
                 if doc.metadata.get("document_id") != document_id
             ]
-        self._bm25.pop(owner_id, None)
+        for key in list(self._bm25):
+            if key[0] == owner_id:
+                self._bm25.pop(key, None)
 
     @traceable(name="delete_documents", run_type="chain")
     def delete_documents(self, owner_id: str):
         """Delete all documents belonging to one owner from the index and local caches."""
-        self.pc.Index(self.index_name).delete(filter={"owner_id": owner_id})
+        self.pc.Index(self.index_name).delete(filter={"owner_id": owner_id}, namespace=self.namespace)
+        self.pc.Index(self.index_name).delete(filter={"owner_id": owner_id}, namespace="")
 
         self._owner_docs.pop(owner_id, None)
-        self._bm25.pop(owner_id, None)
+        for key in list(self._bm25):
+            if key[0] == owner_id:
+                self._bm25.pop(key, None)
 
     @traceable(name="rag_retrieval", run_type="retriever", tags=["rag", "retrieval"], metadata={"component": "rag_pipeline", "stage": "retrieval"})
     def retrieve(
         self,
         query: str,
         owner_id: str,
+        thread_id: str = "",
         dense_k=DENSE_K,
         sparse_k=SPARSE_K,
         rrf_k=RRF_K,
@@ -507,12 +538,16 @@ class RagPipeline:
         }
 
         try:
-            empty["has_documents"] = bool(self._get_owner_docs(owner_id))
+            empty["has_documents"] = bool([
+                doc for doc in self._get_owner_docs(owner_id)
+                if not thread_id or doc.metadata.get("thread_id") == thread_id
+            ])
             logger.info(f"Processing retrieval query: '{query}'")
 
             candidate_docs = self._hybrid_retrieve(
                 query=query,
                 owner_id=owner_id,
+                thread_id=thread_id,
                 dense_k=dense_k,
                 sparse_k=sparse_k,
                 rrf_k=rrf_k,

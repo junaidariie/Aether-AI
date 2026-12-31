@@ -20,11 +20,12 @@ COPY requirements.txt .
 RUN python -m pip install --upgrade pip \
     && python -m pip install -r requirements.txt
 
-COPY app.py whisper_service.py ./
+COPY app.py ./
 COPY agents_workflow ./agents_workflow
 COPY backend ./backend
-COPY laya ./laya
+COPY decision_router ./decision_router
 COPY rag ./rag
+COPY security ./security
 RUN mkdir -p /app/data
 
 EXPOSE 7860

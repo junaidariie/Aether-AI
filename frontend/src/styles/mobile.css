@@ -1,0 +1,285 @@
+@media (max-width: 1040px) {
+  .access {
+    width: 82%;
+    margin-left: 4%;
+  }
+}
+@media (max-width: 760px) {
+  .auth {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    padding: 80px 22px 36px;
+    background:
+      radial-gradient(ellipse at top, #161d28, transparent 60%), #121315;
+  }
+  .auth header {
+    padding: 20px 22px;
+  }
+  .auth header .brand {
+    font-size: 19px;
+    gap: 7px;
+  }
+  .auth header .brand svg {
+    width: 31px;
+    height: 30px;
+  }
+  .auth .health {
+    font-size: 11px;
+  }
+  .art img {
+    width: clamp(98px, 18vh, 158px);
+    margin: 0;
+  }
+  .access {
+    width: min(100%, 400px);
+    margin: 14px auto 0;
+  }
+  .intro {
+    text-align: center;
+    margin-bottom: 24px;
+  }
+  .intro h1 {
+    font-size: 29px;
+  }
+  .intro p {
+    font-size: 14px;
+    margin-top: 7px;
+  }
+  .access label {
+    margin: 18px 0 7px;
+  }
+  .access .primary {
+    margin-top: 24px;
+  }
+  .field input,
+  .edit input,
+  .search input,
+  select {
+    font-size: 16px;
+  }
+  aside {
+    position: fixed;
+    z-index: 12;
+    inset: 0 auto 0 0;
+    box-shadow: 8px 0 50px #0004;
+  }
+  .scrim {
+    z-index: 10;
+  }
+  .sideHead {
+    height: 62px;
+  }
+  .thread .more {
+    opacity: 1;
+  }
+  .sideNew {
+    height: 44px;
+  }
+  .chatHead {
+    height: 60px;
+    padding: 0 10px;
+    gap: 2px;
+  }
+  .chatHead .brand {
+    font-size: 17px;
+    margin-left: 7px;
+  }
+  .chatHead .brand svg {
+    display: none;
+  }
+  .chatHead .icon,
+  .profile .icon {
+    height: 42px;
+    width: 42px;
+  }
+  .chatTitle {
+    max-width: calc(100vw - 158px);
+    font-size: 14px;
+  }
+  .chatHead .edit {
+    flex: 10;
+  }
+  .composerArea {
+    width: calc(100% - 28px);
+  }
+  .messages {
+    width: calc(100% - 32px);
+    gap: 20px;
+    padding-block: 12px;
+  }
+  .greeting {
+    padding-bottom: 24px;
+  }
+  .greeting h1 {
+    font-size: clamp(24px, 6.8vw, 33px);
+  }
+  .greeting p {
+    font-size: 15px;
+  }
+  .greeting img {
+    width: clamp(78px, 14vh, 124px);
+    margin-bottom: 14px;
+  }
+  .welcome {
+    padding: 12px 0 clamp(25px, 8vh, 80px);
+  }
+
+  .composer {
+    --size: 40px;
+    --space: 2px;
+    padding: 8px;
+    border-radius: 28px;
+  }
+  .composerPosition:before {
+    border-radius: 29px;
+  }
+  .composer textarea.blank {
+    font-size: 16px;
+  }
+  .welcome .greeting {
+    padding-bottom: 27px;
+  }
+  .record {
+    gap: 2px;
+    padding: 0;
+  }
+  .wave {
+    gap: 2px;
+  }
+  .composer.voicing .count {
+    font-size: 10px;
+  }
+  footer {
+    padding: 10px 6px max(12px, env(safe-area-inset-bottom));
+    font-size: 10px;
+  }
+  .markdown {
+    font-size: 15px;
+  }
+  .shade:not(.drawer) {
+    padding: 10px;
+  }
+  .modal {
+    padding: 18px;
+  }
+  .modalTitle {
+    margin-bottom: 14px;
+  }
+  .settings .segments button {
+    font-size: 12px;
+  }
+  .library {
+    border-radius: 0;
+  }
+  .voice button small {
+    font-size: 10px;
+  }
+  .userMsg {
+    max-width: 90%;
+  }
+  .toast {
+    font-size: 12px;
+  }
+  .toasts {
+    bottom: auto;
+    top: max(64px, env(safe-area-inset-top));
+    right: 10px;
+    max-width: calc(100vw - 20px);
+  }
+}
+@media (max-width: 365px) {
+  .access .demoNote {
+    font-size: 10px;
+  }
+  .intro h1 {
+    font-size: 26px;
+  }
+  .modal {
+    padding: 14px;
+  }
+}
+@media (max-height: 665px) and (max-width: 760px) {
+  .art {
+    display: none;
+  }
+  .auth {
+    padding-top: 64px;
+  }
+  .greeting img {
+    display: none;
+  }
+  .welcome {
+    padding-bottom: 12px;
+  }
+}
+@media (max-height: 540px) {
+  .welcome {
+    padding-top: 4px;
+  }
+  .greeting img {
+    display: none;
+  }
+  .greeting {
+    padding-bottom: 12px;
+  }
+  .greeting p {
+    display: none;
+  }
+  .chatHead {
+    height: 46px;
+  }
+  footer {
+    padding-block: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .wave i,
+  .switch b,
+  .like path,
+  .hold i,
+  output {
+    transition: none !important;
+  }
+  .wave i {
+    transform: scaleY(0.4) !important;
+  }
+  .hold i {
+    transform: none !important;
+  }
+  .shimmer:after,
+  .loading:after,
+  .activeStep:after {
+    display: none;
+  }
+}
+
+@media (max-width: 370px) {
+  .composer {
+    --size: 36px;
+  }
+  .composer textarea.blank::placeholder {
+    font-size: 14px;
+    letter-spacing: -0.04em;
+  }
+  .composer.voicing .wave i:nth-child(even) {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .composer textarea.blank::placeholder {
+    font-size: 13px;
+  }
+  .composer {
+    --size: 34px;
+    --space: 1px;
+    padding: 8px 6px;
+  }
+}

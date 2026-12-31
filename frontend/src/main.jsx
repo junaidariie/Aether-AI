@@ -1,17 +1,13 @@
-import React from 'react';
-import { createRoot } from 'react-dom/client';
-import App from './App';
-import './styles/global.css';
-import './styles/layout.css';
-import './styles/sidebar.css';
-import './styles/chat.css';
-import './styles/activity.css';
-import './styles/components.css';
-import './styles/responsive.css';
-import './styles/redesign.css';
-
-createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { MotionConfig } from "motion/react";
+import App from "./App";
+import "./styles/base.css";
+import "./styles/workspace.css";
+import "./styles/answers.css";
+import "./styles/mobile.css";
+createRoot(document.getElementById("root")).render(
+  <MotionConfig reducedMotion="user" transition={{ duration: 0.16 }}>
     <App />
-  </React.StrictMode>
+  </MotionConfig>,
 );

@@ -1,108 +1,90 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { loadConversations, saveConversations, readJSON, writeJSON, getStorageError } from '../services/storageService';
-import { STORAGE_KEYS } from '../utils/constants';
-import { uid, titleFromMessage } from '../utils/formatters';
-
-const makeConversation = () => ({
+import { useState, useRef, useEffect } from "react";
+import { read, write } from "../services/api";
+import { STORAGE_KEYS as K } from "../utils/constants";
+export const uid = () =>
+  crypto.randomUUID?.() ||
+  [...crypto.getRandomValues(new Uint32Array(4))].join("-");
+export const blank = () => ({
   id: uid(),
   threadId: uid(),
-  title: 'New chat',
-  pinned: false,
+  messages: [],
+  title: "New chat",
   createdAt: Date.now(),
   updatedAt: Date.now(),
-  messages: [],
+  pinned: false,
 });
-
-export function useChatHistory({ saveLocally, userId = '' }) {
-  const activeKey = userId ? `${STORAGE_KEYS.activeId}:${userId}` : STORAGE_KEYS.activeId;
-
-  const [conversations, setConversations] = useState(() => {
-    const saved = loadConversations(userId);
-    return saved.length ? saved : [];
-  });
-  const [activeId, setActiveId] = useState(() => readJSON(activeKey, null));
-  const [storageError, setStorageError] = useState(getStorageError());
-  const timer = useRef(null);
-
-  // When userId changes (login/logout), reload conversations for that user.
-  const userIdRef = useRef(userId);
-  useEffect(() => {
-    if (userIdRef.current === userId) return;
-    userIdRef.current = userId;
-    const saved = loadConversations(userId);
-    setConversations(saved.length ? saved : []);
-    setActiveId(readJSON(activeKey, null));
-  }, [userId, activeKey]);
-
-  // Ensure there is always an active (possibly empty) conversation.
-  useEffect(() => {
-    const exists = conversations.some((c) => c.id === activeId);
-    if (!exists) {
-      const draft = makeConversation();
-      setConversations((prev) => [draft, ...prev.filter((c) => c.messages.length > 0)]);
-      setActiveId(draft.id);
+export function useChatHistory(userId, save, fresh) {
+  const key = K.conversations + ":" + userId,
+    active = K.activeId + ":" + userId;
+  const [data, set] = useState(() => {
+    const saved = read(key, []);
+    let list = Array.isArray(saved)
+      ? saved
+          .filter((c) => c?.id && c.threadId && Array.isArray(c.messages))
+          .map((c) => ({
+            ...c,
+            messages: c.messages
+              .filter((m) => m?.id)
+              .map((m) =>
+                m.status === "streaming" ? { ...m, status: "stopped" } : m,
+              ),
+          }))
+      : [];
+    let id = read(active);
+    if (fresh || !list.find((c) => c.id === id)) {
+      let c = list.find(
+        (c) => !c.messages.length && !c.hasDocs && !c.pinned && !c.renamed,
+      );
+      if (!c) {
+        c = blank();
+        list.unshift(c);
+      }
+      id = c.id;
     }
-  }, [activeId, conversations]);
-
-  // Debounced persistence.
+    return { id, list };
+  });
+  const ref = useRef(data);
+  function update(fn) {
+    ref.current = fn(ref.current);
+    set(ref.current);
+  }
+  function patch(id, fn) {
+    update((d) => ({
+      ...d,
+      list: d.list.map((c) => (c.id === id ? fn(c) : c)),
+    }));
+  }
+  function persist() {
+    if (save) {
+      write(key, ref.current.list);
+      write(active, ref.current.id);
+    }
+  }
   useEffect(() => {
-    if (!saveLocally) return undefined;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const toSave = conversations.filter((c) => c.messages.length > 0);
-      saveConversations(toSave, userId);
-      writeJSON(activeKey, activeId);
-      setStorageError(getStorageError());
-    }, 400);
-    return () => clearTimeout(timer.current);
-  }, [conversations, activeId, saveLocally, userId, activeKey]);
-
-  const active = conversations.find((c) => c.id === activeId) || null;
-
-  const update = useCallback((id, fn) => {
-    setConversations((prev) => prev.map((c) => (c.id === id ? { ...fn(c), updatedAt: Date.now() } : c)));
-  }, []);
-
-  const updateMessage = useCallback(
-    (convId, msgId, fn) => update(convId, (c) => ({ ...c, messages: c.messages.map((m) => (m.id === msgId ? fn(m) : m)) })),
-    [update]
-  );
-
-  const newChat = useCallback(() => {
-    const draft = makeConversation();
-    setConversations((prev) => [draft, ...prev.filter((c) => c.messages.length > 0)]);
-    setActiveId(draft.id);
-    return draft.id;
-  }, []);
-
-  const select = useCallback((id) => setActiveId(id), []);
-
-  const rename = useCallback((id, title) => {
-    const t = title.trim();
-    if (t) update(id, (c) => ({ ...c, title: t.slice(0, 80) }));
-  }, [update]);
-
-  const togglePin = useCallback((id) => update(id, (c) => ({ ...c, pinned: !c.pinned })), [update]);
-
-  const remove = useCallback((id) => {
-    setConversations((prev) => prev.filter((c) => c.id !== id));
-    setActiveId((cur) => (cur === id ? null : cur));
-  }, []);
-
-  const clearAll = useCallback(() => {
-    setConversations([]);
-    setActiveId(null);
-    saveConversations([], userId);
-  }, [userId]);
-
-  const addTurn = useCallback((convId, userMsg, assistantMsg, { replaceFromIndex } = {}) => {
-    update(convId, (c) => {
-      const base = typeof replaceFromIndex === 'number' ? c.messages.slice(0, replaceFromIndex) : c.messages;
-      const isFirst = !c.messages.some((m) => m.role === 'user');
-      const msgs = userMsg ? [...base, userMsg, assistantMsg] : [...base, assistantMsg];
-      return { ...c, title: isFirst && userMsg ? titleFromMessage(userMsg.content) : c.title, messages: msgs };
-    });
-  }, [update]);
-
-  return { conversations, active, activeId, update, updateMessage, newChat, select, rename, togglePin, remove, clearAll, addTurn, storageError };
+    if (!save) return;
+    const timer = setTimeout(persist, 240);
+    return () => clearTimeout(timer);
+  }, [data, save]);
+  useEffect(() => {
+    if (!save) return;
+    window.addEventListener("pagehide", persist);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      persist();
+    };
+  }, [save]);
+  return {
+    ...data,
+    active: data.list.find((c) => c.id === data.id),
+    update,
+    patch,
+    persist,
+    ref,
+    clear: () => {
+      const c = blank();
+      update(() => ({ id: c.id, list: [c] }));
+      write(key, null);
+      write(active, null);
+    },
+  };
 }

@@ -1,8 +1,15 @@
+# Version control, editor and CI metadata
 .git
+.github
+.gitignore
+.vscode
 .idea
+
+# Local Python environments and generated state
 .venv
 venv
 myvenv
+env
 __pycache__
 **/__pycache__
 *.py[cod]
@@ -10,8 +17,41 @@ __pycache__
 .mypy_cache
 .ruff_cache
 .cache
-frontend
+
+# Local data, credentials and logs
+data
 .env
 .env.*
+!.env.example
 *.log
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-shm
+*.sqlite-wal
+
+# Frontend is built and hosted separately; the backend image does not copy it
+frontend
+Aether-AI-Frontend-v2
+
+# Tests and development-only artifacts
+tests
+test.ipynb
+*.ipynb
+scripts
+
+# Documentation and repository-only assets
+README*
+*.md
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+
+# OS and tool artifacts
 .DS_Store
+Thumbs.db
+dist
+build
+*.egg-info

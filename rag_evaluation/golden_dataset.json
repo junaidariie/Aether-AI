@@ -1,0 +1,646 @@
+[
+  {
+    "id": "rag_001",
+    "question": "What monthly uptime percentage does Helios Cloud guarantee, and how far ahead must scheduled maintenance be announced?",
+    "ground_truth": "Helios Cloud guarantees 99.95% monthly platform uptime, and scheduled maintenance must be announced at least 96 hours in advance (up to 4 hours per month).",
+    "contexts": [
+      "Helios Cloud guarantees 99.95% monthly platform uptime for all production environments. Scheduled maintenance windows are excluded from uptime calculations when they do not exceed 4 hours in a calendar month and are announced at least 96 hours in advance."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Helios Cloud SLA 1.1, p. 1",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_002",
+    "question": "How quickly must Helios Cloud initially respond to Priority 1 and Priority 2 support incidents?",
+    "ground_truth": "Priority 1 incidents receive an initial response within 15 minutes 24/7, and Priority 2 incidents receive a response within 2 hours.",
+    "contexts": [
+      "Priority 1 (P1) covers a complete production outage and receives an initial response within 15 minutes, 24 hours a day and 7 days a week. Priority 2 (P2) covers major feature degradation without a workaround and receives a response within 2 hours."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Helios Cloud SLA 1.2, p. 1",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_003",
+    "question": "Which encryption standards does Helios Cloud enforce for data at rest and data in transit?",
+    "ground_truth": "Data at rest must be encrypted with AES-256-GCM, and data in transit must use TLS 1.3 or higher.",
+    "contexts": [
+      "All customer data stored on Helios Cloud must be encrypted at rest using AES-256-GCM. Data in transit between clients, APIs, and internal microservices must use TLS 1.3 or higher."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Helios Cloud SLA 1.3, p. 1",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_004",
+    "question": "How long does Helios Cloud retain hourly incremental snapshots, daily full backups, and compliance logs?",
+    "ground_truth": "Hourly incremental snapshots are retained for 14 days, daily full backups for 90 days, and compliance logs for 7 years.",
+    "contexts": [
+      "Production databases undergo hourly incremental snapshots that are retained for 14 days. Full daily backups are copied to a geographically separate region and retained for 90 days. Compliance logs and annual cold archives are stored in immutable buckets for 7 years."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Helios Cloud SLA 1.5, p. 2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_005",
+    "question": "How much notice is required to cancel an Enterprise annual agreement, and how long is export access available?",
+    "ground_truth": "Enterprise annual agreements require 60 days of written notice before renewal, and read-only export access remains available for 30 days.",
+    "contexts": [
+      "Enterprise annual agreements require 60 days of written notice prior to renewal to prevent automatic renewal for another 12 months. Upon termination, Helios Cloud provides read-only export access for 30 days so customers can download their records in JSON or Parquet format."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Helios Cloud SLA 1.7, p. 2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_006",
+    "question": "What are the core collaboration hours at Orion Labs, and when can new hires work remotely?",
+    "ground_truth": "Core collaboration hours are 10:00 AM to 3:00 PM local time, and employees may work remotely up to 3 days per week after completing the 90-day onboarding period.",
+    "contexts": [
+      "Core collaboration hours are 10:00 AM to 3:00 PM in each team's designated local time zone. Every new hire completes a 90-day onboarding period primarily on-site. After successfully completing onboarding, employees may work remotely up to 3 days per week with manager approval."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Orion Labs Handbook 2.1, p. 3",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_007",
+    "question": "How many paid vacation days and sick days do Orion Labs employees receive each calendar year?",
+    "ground_truth": "Employees receive 22 paid vacation days (up to 8 carried forward) and 10 paid sick days (no carryover) per calendar year, plus 12 paid public holidays.",
+    "contexts": [
+      "Orion Labs grants 22 days of paid vacation per calendar year, accruing at 1.83 days per month. Employees may carry forward up to 8 unused vacation days into the following calendar year. Employees also receive 10 paid sick days per year, which do not carry forward and cannot be cashed out."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Orion Labs Handbook 2.2, p. 3",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_008",
+    "question": "What professional development budget and home-office setup stipend does Orion Labs provide to employees?",
+    "ground_truth": "Employees receive a $2,400 annual professional development budget and a one-time $1,500 home-office setup stipend.",
+    "contexts": [
+      "Each full-time employee receives a $2,400 annual professional development budget for courses, certifications, books, and technical conferences. New hires receive a one-time $1,500 home-office setup stipend for ergonomic furniture and monitors."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Orion Labs Handbook 2.3, p. 3",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_009",
+    "question": "When does an Orion Labs employee receive their referral bonus after referring a successful candidate?",
+    "ground_truth": "The $3,000 referral bonus is paid after the referred hire completes 6 months of continuous employment.",
+    "contexts": [
+      "Employees who refer a successful full-time candidate receive a $3,000 referral bonus, paid after the referred hire completes 6 months of continuous employment."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Orion Labs Handbook 2.4, p. 3",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_010",
+    "question": "What are the daily meal allowances and receipt threshold for business travel at Orion Labs?",
+    "ground_truth": "Daily meal allowances are $75 domestic and $110 international, and itemized receipts are required for any single expense above $25.",
+    "contexts": [
+      "While traveling for approved business purposes, employees receive a daily meal allowance of $75 for domestic trips and $110 for international trips. Itemized receipts are required for any single expense exceeding $25."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Orion Labs Handbook 2.5, p. 4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_011",
+    "question": "What chunk size, overlap, and minimum chunk length does the Cobalt AI ingestion worker use?",
+    "ground_truth": "It uses a chunk size of 1,000 characters, an overlap of 150 characters, and filters out chunks shorter than 40 characters.",
+    "contexts": [
+      "Text is divided using recursive character splitting with a chunk size of 1,000 characters and an overlap of 150 characters to preserve cross-sentence context. Chunks shorter than 40 characters are filtered out as noise."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Cobalt AI RAG Guide 3.1, p. 5",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_012",
+    "question": "How many candidates are retrieved from dense search and BM25 before Reciprocal Rank Fusion runs?",
+    "ground_truth": "Each query retrieves the top 20 chunks from dense vector search and the top 20 chunks from BM25 keyword search.",
+    "contexts": [
+      "Each query fetches the top 20 chunks from dense vector search and the top 20 chunks from BM25 keyword search. The two lists are fused using Reciprocal Rank Fusion (RRF) with smoothing constant k equal to 60, retaining the top 25 unique candidates."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Cobalt AI RAG Guide 3.2, p. 5",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_013",
+    "question": "What are the p50 retrieval latency and p95 end-to-end answer latency targets at Cobalt AI?",
+    "ground_truth": "The p50 retrieval latency target is under 350 milliseconds, and the p95 end-to-end answer latency target is under 3.2 seconds.",
+    "contexts": [
+      "In production, the p50 retrieval latency target is under 350 milliseconds, and the p95 end-to-end answer generation latency target is under 3.2 seconds."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Cobalt AI RAG Guide 3.3, p. 5",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_014",
+    "question": "What metadata fields enforce tenant isolation, and what is the maximum PDF upload size allowed?",
+    "ground_truth": "Tenant isolation uses owner_id and thread_id metadata fields, and individual PDF uploads are capped at 25 MB.",
+    "contexts": [
+      "Every vector stored in the index carries owner_id and thread_id metadata fields to enforce strict tenant isolation across users and conversations.",
+      "Individual PDF uploads are capped at 25 MB per file, and API traffic is rate-limited to 60 requests per minute per API key."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Cobalt AI RAG Guide 3.4, p. 6",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_015",
+    "question": "What minimum Ragas metric scores are required for a Cobalt AI release candidate to pass?",
+    "ground_truth": "Faithfulness must be at least 0.85, context recall at least 0.80, and answer relevancy at least 0.80.",
+    "contexts": [
+      "A release candidate passes only when faithfulness is at least 0.85, context recall is at least 0.80, and answer relevancy is at least 0.80."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Cobalt AI RAG Guide 3.5, p. 6",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_016",
+    "question": "What documents and insurance coverage must a new supplier provide during Harbor Retail vendor onboarding?",
+    "ground_truth": "Suppliers must provide a W-9 or local tax certificate, proof of at least $2,000,000 in general liability coverage, and a signed Master Supplier Agreement.",
+    "contexts": [
+      "Required documents include a valid W-9 or local tax registration certificate, a certificate of insurance showing at least $2,000,000 in general liability coverage, and a signed Master Supplier Agreement."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Harbor Retail Policy 4.1, p. 7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_017",
+    "question": "When does Harbor Retail require a formal purchase order and competitive bids from multiple vendors?",
+    "ground_truth": "A formal PO is required over $1,000, and competitive written bids from at least 3 qualified vendors are required above $10,000.",
+    "contexts": [
+      "A formal purchase order (PO) is required for any single procurement exceeding $1,000. Orders above $10,000 require competitive written bids from at least 3 qualified vendors unless a sole-source waiver is approved by the Finance Director."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Harbor Retail Policy 4.2, p. 7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_018",
+    "question": "What is the return window for unopened electronics and the warranty period for Harbor Retail hardware?",
+    "ground_truth": "Unopened electronics may be returned within 30 days for a full refund, and branded hardware carries a 2-year manufacturing defect warranty.",
+    "contexts": [
+      "Unopened electronics may be returned within 30 days of delivery for a full refund.",
+      "All branded hardware sold by Harbor Retail carries a standard 2-year warranty covering manufacturing defects."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Harbor Retail Policy 4.3, p. 7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_019",
+    "question": "How many business days are allowed for standard versus expedited domestic shipments to Harbor Retail?",
+    "ground_truth": "Standard domestic shipments must arrive within 5 business days, and expedited shipments within 2 business days.",
+    "contexts": [
+      "Standard domestic supplier shipments must arrive within 5 business days of order confirmation, while expedited shipments must arrive within 2 business days."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Harbor Retail Policy 4.4, p. 8",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_020",
+    "question": "By what date must tier-one suppliers submit annual emissions reports, and how much audit notice applies?",
+    "ground_truth": "Emissions reports are due by 31 March each year, and on-site audits require at least 15 business days of written notice.",
+    "contexts": [
+      "Active tier-one suppliers must submit annual Scope 1 and Scope 2 greenhouse gas emissions reports to Harbor Retail by 31 March each year.",
+      "Before conducting an on-site audit, Harbor Retail provides at least 15 business days of written notice."
+    ],
+    "metadata": {
+      "category": "Direct fact",
+      "difficulty": "easy",
+      "source": "Harbor Retail Policy 4.5, p. 8",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_021",
+    "question": "What deadlines apply to submitting a Helios Cloud service credit claim versus delivering a breach root-cause report?",
+    "ground_truth": "Service credit claims must be submitted within 21 days after the affected month ends, while a breach root-cause analysis is due within 7 business days.",
+    "contexts": [
+      "All service credit claims must be submitted in writing within 21 days after the end of the affected month.",
+      "When Helios Cloud detects a confirmed security breach affecting customer data, it must send an initial alert to impacted customers within 12 hours. A preliminary impact report must follow within 48 hours, and a complete root-cause analysis with remediation steps must be delivered within 7 business days."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Helios Cloud SLA 1.1 & 1.4, p. 1",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_022",
+    "question": "After a customer terminates Helios Cloud, how do data export access, active data purge, and backup expiration compare?",
+    "ground_truth": "Customers get 30 days of read-only export access, active production data is purged within 30 days of confirmed termination, and encrypted backups expire within 90 days.",
+    "contexts": [
+      "Deleted customer accounts have their active production data permanently purged within 30 days of confirmed termination, while encrypted backup copies expire naturally within 90 days.",
+      "Upon termination, Helios Cloud provides read-only export access for 30 days so customers can download their records in JSON or Parquet format."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Helios Cloud SLA 1.5 & 1.7, p. 2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_023",
+    "question": "How do Helios Cloud's disaster recovery objectives compare with its hourly snapshot and daily backup retention windows?",
+    "ground_truth": "RPO is 1 hour and RTO is 4 hours; hourly incremental snapshots are kept for 14 days and full daily cross-region backups are kept for 90 days.",
+    "contexts": [
+      "For disaster recovery, Helios Cloud enforces a Recovery Point Objective (RPO) of 1 hour and a Recovery Time Objective (RTO) of 4 hours.",
+      "Production databases undergo hourly incremental snapshots that are retained for 14 days. Full daily backups are copied to a geographically separate region and retained for 90 days."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Helios Cloud SLA 1.4 & 1.5, p. 1-2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_024",
+    "question": "What changes for an Orion Labs employee's remote work eligibility and notice period after completing onboarding?",
+    "ground_truth": "After the 90-day onboarding period, they may work remotely up to 3 days per week with manager approval, and the notice period rises from 30 days to 60 days.",
+    "contexts": [
+      "Every new hire completes a 90-day onboarding period primarily on-site. After successfully completing onboarding, employees may work remotely up to 3 days per week with manager approval.",
+      "During the 90-day onboarding period, either Orion Labs or the employee may terminate employment with 30 days of written notice. After confirmation, the mutual notice period increases to 60 days."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Orion Labs Handbook 2.1 & 2.6, p. 3-4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_025",
+    "question": "Which obligations survive after an employee leaves Orion Labs, and when is outside coding work allowed?",
+    "ground_truth": "Confidentiality survives indefinitely and non-solicitation lasts 12 months. Unpaid open-source work is allowed without approval if it does not use company IP, reveal secrets, or compete with Orion Labs.",
+    "contexts": [
+      "Employees must keep Orion Labs confidential information and proprietary source code secret both during employment and indefinitely afterward. For 12 months after departure, former employees must not solicit Orion Labs team members or active clients they supported during their final 12 months.",
+      "Unpaid open-source contributions are permitted without prior approval as long as they do not use company intellectual property, reveal confidential details, or compete directly with Orion Labs products."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Orion Labs Handbook 2.6 & 2.7, p. 4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_026",
+    "question": "Describe the full Cobalt AI pipeline from PDF chunking dimensions through final reranked chunks sent to the LLM.",
+    "ground_truth": "PDFs are split into 1,000-character chunks (150 overlap, min 40 chars) and embedded at 768 dimensions in batches of 64. Queries pull 20 dense + 20 BM25 chunks, fuse via RRF (k=60) to 25 candidates, and rerank with CrossEncoder to top 6.",
+    "contexts": [
+      "Text is divided using recursive character splitting with a chunk size of 1,000 characters and an overlap of 150 characters to preserve cross-sentence context. Chunks shorter than 40 characters are filtered out as noise. Each surviving chunk is embedded into a 768-dimensional vector using a batch size of 64 chunks per embedding API call.",
+      "Each query fetches the top 20 chunks from dense vector search and the top 20 chunks from BM25 keyword search. The two lists are fused using Reciprocal Rank Fusion (RRF) with smoothing constant k equal to 60, retaining the top 25 unique candidates. A CrossEncoder reranker then scores all 25 candidates and selects the final top 6 chunks to pass into the language model prompt."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Cobalt AI RAG Guide 3.1 & 3.2, p. 5",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_027",
+    "question": "What operational limits protect Cobalt AI's retrieval workers from overload, abuse, and oversized files?",
+    "ground_truth": "Workers autoscale from 2 to 12 replicas when CPU exceeds 70% for 5 minutes; prompts pass prompt-injection checks; PDFs are capped at 25 MB; and API calls are limited to 60 requests per minute per key.",
+    "contexts": [
+      "Kubernetes horizontal pod autoscaling adds new worker replicas whenever average CPU utilization exceeds 70% for 5 consecutive minutes. The retrieval worker deployment scales between a minimum of 2 replicas and a maximum of 12 replicas.",
+      "Incoming user prompts pass through a prompt-injection screening check before query routing or retrieval begins. Individual PDF uploads are capped at 25 MB per file, and API traffic is rate-limited to 60 requests per minute per API key."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Cobalt AI RAG Guide 3.3 & 3.4, p. 5-6",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_028",
+    "question": "What ongoing compliance duties and onboarding checks apply to Harbor Retail's tier-one suppliers?",
+    "ground_truth": "Onboarding requires a W-9/tax certificate, $2,000,000 liability insurance, and signed MSA (reviewed in 10 business days). Ongoing duties include annual Scope 1 and 2 emissions reports by 31 March and annual facility audits with 15 business days' notice.",
+    "contexts": [
+      "Required documents include a valid W-9 or local tax registration certificate, a certificate of insurance showing at least $2,000,000 in general liability coverage, and a signed Master Supplier Agreement. The procurement team completes standard vendor verification reviews within 10 business days of receiving a complete application packet.",
+      "Active tier-one suppliers must submit annual Scope 1 and Scope 2 greenhouse gas emissions reports to Harbor Retail by 31 March each year. Harbor Retail reserves the right to audit any tier-one supplier facility once per calendar year to verify labor, safety, and quality standards. Before conducting an on-site audit, Harbor Retail provides at least 15 business days of written notice."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Harbor Retail Policy 4.1 & 4.5, p. 7-8",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_029",
+    "question": "Compare the notice period to cancel a Helios Cloud monthly plan with Orion Labs' post-confirmation employment notice.",
+    "ground_truth": "Canceling a Helios Cloud monthly subscription requires 30 days' written notice, whereas Orion Labs' post-confirmation mutual notice period is 60 days (double).",
+    "contexts": [
+      "Customers may terminate a monthly subscription with 30 days of written notice before the next billing cycle.",
+      "After confirmation, the mutual notice period increases to 60 days."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Helios Cloud 1.7 & Orion Labs 2.6, p. 2 & 4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_030",
+    "question": "Compare the security and compliance safeguards required before using Cobalt AI APIs versus onboarding at Harbor Retail.",
+    "ground_truth": "Cobalt AI enforces owner_id/thread_id isolation, prompt-injection screening, 25 MB PDF limit, and 60 req/min rate limit. Harbor Retail requires a W-9/tax certificate, $2M liability insurance, and a signed Master Supplier Agreement.",
+    "contexts": [
+      "Every vector stored in the index carries owner_id and thread_id metadata fields to enforce strict tenant isolation across users and conversations. Incoming user prompts pass through a prompt-injection screening check before query routing or retrieval begins. Individual PDF uploads are capped at 25 MB per file, and API traffic is rate-limited to 60 requests per minute per API key.",
+      "Required documents include a valid W-9 or local tax registration certificate, a certificate of insurance showing at least $2,000,000 in general liability coverage, and a signed Master Supplier Agreement."
+    ],
+    "metadata": {
+      "category": "Multi-passage",
+      "difficulty": "hard",
+      "source": "Cobalt AI 3.4 & Harbor Retail 4.1, p. 6-7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_031",
+    "question": "If a Growth plan customer experiences 99.70% uptime in a month, what dollar service credit can they claim?",
+    "ground_truth": "99.70% falls between 99.50% and 99.89%, earning a 12% credit on $4,500, which equals $540.",
+    "contexts": [
+      "If uptime falls between 99.50% and 99.89%, customers receive a 12% service credit.",
+      "Helios Cloud offers three monthly subscription tiers: Starter at $1,200 per month, Growth at $4,500 per month, and Enterprise at $12,000 per month."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Helios Cloud SLA 1.1 & 1.6, p. 1-2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_032",
+    "question": "How much does an Enterprise customer pay per month equivalent if they choose annual upfront billing?",
+    "ground_truth": "Enterprise is $12,000/month with a 15% annual discount, which is $10,200 per month ($122,400 per year).",
+    "contexts": [
+      "Helios Cloud offers three monthly subscription tiers: Starter at $1,200 per month, Growth at $4,500 per month, and Enterprise at $12,000 per month. Customers who commit to annual upfront billing receive a 15% discount on their base subscription fee."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Helios Cloud SLA 1.6, p. 2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_033",
+    "question": "What is each installment of the Enterprise onboarding fee, and how much would 50,000 overage API calls cost?",
+    "ground_truth": "Each onboarding installment (50% kickoff, 50% go-live) is $3,000. At $0.08 per 1,000 calls, 50,000 overage API calls cost $4.00.",
+    "contexts": [
+      "Enterprise deployments include a one-time onboarding fee of $6,000, payable 50% at project kickoff and 50% upon production go-live. API requests exceeding a plan's included quota are billed at $0.08 per 1,000 additional calls."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Helios Cloud SLA 1.6, p. 2",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_034",
+    "question": "For an employee earning $120,000 base salary at Orion Labs, what are their target and maximum performance bonuses?",
+    "ground_truth": "Target bonus (10%) is $12,000 and maximum bonus (20%) is $24,000, paid in March.",
+    "contexts": [
+      "All full-time employees are eligible for an annual performance bonus with a target of 10% of annual base salary and a maximum cap of 20%. Approved performance bonuses are paid each year in the March payroll cycle."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Orion Labs Handbook 2.4, p. 3",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_035",
+    "question": "What total meal allowance can an Orion Labs employee claim for a 3-day domestic and 4-day international trip?",
+    "ground_truth": "3 × $75 ($225) + 4 × $110 ($440) = $665 total meal allowance.",
+    "contexts": [
+      "While traveling for approved business purposes, employees receive a daily meal allowance of $75 for domestic trips and $110 for international trips."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Orion Labs Handbook 2.5, p. 4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_036",
+    "question": "If Harbor Retail pays an undisputed $20,000 supplier invoice within 8 calendar days, how much will it actually pay?",
+    "ground_truth": "It qualifies for the 2% early-payment discount ($400 off), so it pays $19,600.",
+    "contexts": [
+      "Standard invoices are paid on net-45 terms from receipt of an accurate invoice. Harbor Retail receives a 2% early-payment discount when an undisputed invoice is settled within 10 calendar days."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Harbor Retail Policy 4.2, p. 7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_037",
+    "question": "A customer returns an opened, working $800 monitor within 20 days. What restocking fee and refund apply?",
+    "ground_truth": "A 15% restocking fee ($120) applies, so the customer receives a $680 refund.",
+    "contexts": [
+      "Opened but non-defective electronics returned within 30 days are subject to a 15% restocking fee."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Harbor Retail Policy 4.3, p. 7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_038",
+    "question": "A $10,000 shipment arrives 7 business days late. After the grace period, what total penalty deduction applies?",
+    "ground_truth": "After the 3-business-day grace period, 4 billable late days remain at 1% per day, yielding a 4% deduction ($400).",
+    "contexts": [
+      "Suppliers receive a 3-business-day grace period for weather or carrier disruptions before penalties apply. After the grace period, late shipments incur a 1% invoice deduction for each delayed business day, capped at a maximum total deduction of 10% of the affected purchase order."
+    ],
+    "metadata": {
+      "category": "Calculation",
+      "difficulty": "hard",
+      "source": "Harbor Retail Policy 4.4, p. 8",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_039",
+    "question": "Our production site on Helios Cloud completely crashed at midnight on Sunday. How fast must support answer?",
+    "ground_truth": "Within 15 minutes. A complete production outage is Priority 1 (P1), covered 24 hours a day, 7 days a week.",
+    "contexts": [
+      "Priority 1 (P1) covers a complete production outage and receives an initial response within 15 minutes, 24 hours a day and 7 days a week."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Helios Cloud SLA 1.2, p. 1",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_040",
+    "question": "An Orion Labs engineer caught the flu and stayed out for 4 workdays straight. Do they need a doctor's note?",
+    "ground_truth": "Yes, a medical certificate from a licensed clinician is required because the sick leave lasts more than 3 consecutive days.",
+    "contexts": [
+      "A medical certificate from a licensed clinician is required for sick leave lasting more than 3 consecutive days."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Orion Labs Handbook 2.2, p. 3",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_041",
+    "question": "Can an employee book business class for a 4-hour domestic flight without special approval at Orion Labs?",
+    "ground_truth": "No. Flights under 6 hours must be booked in economy class unless Human Resources approves a medical accommodation.",
+    "contexts": [
+      "Flights under 6 hours must be booked in economy class unless a medical accommodation is approved by Human Resources."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Orion Labs Handbook 2.5, p. 4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_042",
+    "question": "May a developer contribute unpaid bug fixes to a public GitHub tool on weekends without asking HR?",
+    "ground_truth": "Yes, unpaid open-source contributions need no prior approval if they do not use company IP, disclose secrets, or compete with Orion Labs.",
+    "contexts": [
+      "Unpaid open-source contributions are permitted without prior approval as long as they do not use company intellectual property, reveal confidential details, or compete directly with Orion Labs products."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Orion Labs Handbook 2.7, p. 4",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_043",
+    "question": "Traffic spikes and worker CPU stays at 78% for six minutes straight. How will Cobalt AI respond?",
+    "ground_truth": "Kubernetes horizontal pod autoscaling will add worker replicas (up to 12 max) because average CPU exceeded 70% for 5 consecutive minutes.",
+    "contexts": [
+      "Kubernetes horizontal pod autoscaling adds new worker replicas whenever average CPU utilization exceeds 70% for 5 consecutive minutes. The retrieval worker deployment scales between a minimum of 2 replicas and a maximum of 12 replicas."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Cobalt AI RAG Guide 3.3, p. 5",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_044",
+    "question": "A manager wants to buy $14,000 of networking switches from one preferred vendor. Is one quote enough?",
+    "ground_truth": "No. Purchases above $10,000 require competitive written bids from at least 3 qualified vendors unless the Finance Director approves a sole-source waiver.",
+    "contexts": [
+      "Orders above $10,000 require competitive written bids from at least 3 qualified vendors unless a sole-source waiver is approved by the Finance Director."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Harbor Retail Policy 4.2, p. 7",
+      "answerable": true
+    }
+  },
+  {
+    "id": "rag_045",
+    "question": "A buyer receives a broken laptop from Harbor Retail. Do they have to pay return shipping or a restocking fee?",
+    "ground_truth": "No. Defective items qualify for free return shipping and a 100% refund with no restocking fee.",
+    "contexts": [
+      "Defective or incorrectly shipped items qualify for free return shipping and a 100% refund without any restocking fee."
+    ],
+    "metadata": {
+      "category": "Reworded",
+      "difficulty": "medium",
+      "source": "Harbor Retail Policy 4.3, p. 7",
+      "answerable": true
+    }
+  }
+]

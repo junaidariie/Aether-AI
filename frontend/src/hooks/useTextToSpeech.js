@@ -1,93 +1,112 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { synthesizeSpeech } from '../services/speechService';
-import { stripMarkdown } from '../utils/formatters';
+import { useRef, useEffect, useState } from "react";
+import { speak, plain } from "../services/speechService";
 
-export function useTextToSpeech({ voice, speed, volume }) {
-  const [state, setState] = useState({ loadingId: null, playingId: null, paused: false, error: '' });
-  const audioRef = useRef(null);
-  const urlRef = useRef(null);
-  const abortRef = useRef(null);
-
-  const release = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    if (audioRef.current) {
-      audioRef.current.onended = null;
-      audioRef.current.onerror = null;
-      audioRef.current.pause();
-      audioRef.current.src = '';
-      audioRef.current = null;
+// Decode a separate copy for visualization. Native audio playback does not
+// depend on the analyser or on support for a particular Web Audio codec.
+async function prepareWave(job, blob) {
+  if (
+    !window.OfflineAudioContext ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  try {
+    const ctx = new OfflineAudioContext(1, 1, 12000);
+    const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+    if (!job.ctrl.signal.aborted)
+      job.signal = {
+        samples: buffer.getChannelData(0),
+        rate: buffer.sampleRate,
+      };
+  } catch {
+    /* Keep the playback-state animation when decoding is unavailable. */
+  }
+}
+export function useTextToSpeech(settings, notify) {
+  const [state, set] = useState({}),
+    ref = useRef();
+  function stop() {
+    const prev = ref.current;
+    ref.current = null;
+    prev?.ctrl.abort();
+    if (prev?.audio) {
+      prev.audio.onended =
+        prev.audio.onerror =
+        prev.audio.onpause =
+        prev.audio.onplaying =
+          null;
+      prev.audio.pause();
+      URL.revokeObjectURL(prev.url);
     }
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
-    }
-  }, []);
-
-  const stop = useCallback(() => {
-    release();
-    setState((s) => ({ ...s, loadingId: null, playingId: null, paused: false }));
-  }, [release]);
-
-  const speak = useCallback(async (id, markdown) => {
-    release(); // stop previous playback first
-    const text = stripMarkdown(markdown);
-    if (!text) {
-      setState({ loadingId: null, playingId: null, paused: false, error: 'There is no text to read aloud.' });
+    prev?.local?.stop();
+    set({});
+  }
+  useEffect(() => stop, []);
+  function adjust(a) {
+    a.playbackRate = Number(settings.speed);
+    a.volume = Math.max(0, Math.min(1, settings.volume));
+  }
+  useEffect(() => {
+    if (ref.current?.audio) adjust(ref.current.audio);
+  }, [settings.speed, settings.volume]);
+  async function play(m) {
+    const current = ref.current;
+    if (current?.id === m.id) {
+      if (!current.audio && !current.local) return stop();
+      if (state.mode === "playing") {
+        current.local ? current.local.pause() : current.audio.pause();
+        set({ id: m.id, mode: "paused" });
+      } else {
+        try {
+          if (current.local) current.local.resume();
+          else await current.audio.play();
+          if (ref.current === current) set({ id: m.id, mode: "playing" });
+        } catch {
+          if (ref.current === current) {
+            stop();
+            notify("Playback unavailable.");
+          }
+        }
+      }
       return;
     }
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setState({ loadingId: id, playingId: null, paused: false, error: '' });
-    try {
-      const blob = await synthesizeSpeech(text, { voice, speed, volume, signal: controller.signal });
-      if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      urlRef.current = url;
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => stop();
-      audio.onerror = () => {
-        if (audioRef.current !== audio) return;
-        release();
-        setState({ loadingId: null, playingId: null, paused: false, error: 'Audio playback failed. You can continue reading the response.' });
-      };
-      await audio.play();
-      if (audioRef.current === audio) {
-        setState({ loadingId: null, playingId: id, paused: false, error: '' });
-      }
-    } catch (err) {
-      if (controller.signal.aborted || err?.kind === 'abort' || err?.name === 'AbortError') return;
-      release();
-      setState({ loadingId: null, playingId: null, paused: false, error: err?.message || 'Speech generation failed. You can continue reading the response.' });
+    stop();
+    const job = (ref.current = { id: m.id, ctrl: new AbortController() });
+    function mode(value) {
+      if (job === ref.current) set({ id: m.id, mode: value });
     }
-  }, [release, stop, voice, speed, volume]);
-
-  const pause = useCallback(() => {
-    audioRef.current?.pause();
-    setState((s) => ({ ...s, paused: true }));
-  }, []);
-
-  const resume = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.play()
-      .then(() => {
-        if (audioRef.current === audio) setState((s) => ({ ...s, paused: false }));
-      })
-      .catch(() => {
-        if (audioRef.current !== audio) return;
-        release();
-        setState({ loadingId: null, playingId: null, paused: false, error: 'Audio playback failed. You can continue reading the response.' });
-      });
-  }, [release]);
-
-  const clearError = useCallback(() => setState((s) => ({ ...s, error: '' })), []);
-
-  useEffect(() => release, [release]);
-
-  return useMemo(
-    () => ({ ...state, speak, pause, resume, stop, clearError }),
-    [state, speak, pause, resume, stop, clearError]
-  );
+    function finish() {
+      if (job === ref.current) stop();
+    }
+    function fail(msg) {
+      if (job === ref.current) {
+        stop();
+        notify(msg);
+      }
+    }
+    mode("busy");
+    try {
+      if (typeof __AETHER_DEMO__ !== "undefined" && __AETHER_DEMO__) {
+        const { readSample } = await import("../demo");
+        if (job !== ref.current) return;
+        job.local = readSample(plain(m.content), settings, finish, notify);
+        mode("playing");
+        return;
+      }
+      const blob = await speak(m.content, settings, job.ctrl.signal);
+      if (job !== ref.current) return;
+      job.url = URL.createObjectURL(blob);
+      const audio = (job.audio = new Audio(job.url));
+      adjust(audio);
+      audio.onended = finish;
+      audio.onpause = () => mode("paused");
+      audio.onplaying = () => mode("playing");
+      audio.onerror = () => fail("Audio could not be played.");
+      void prepareWave(job, blob);
+      await audio.play();
+      if (!audio.paused) mode("playing");
+    } catch (e) {
+      fail(e.message);
+    }
+  }
+  return { ...state, play, stop, player: ref };
 }

@@ -1,56 +1,22 @@
-import { apiUrl } from './api';
-
-const TOKEN_KEY = 'aether.auth.token';
-const USER_KEY = 'aether.auth.user';
-
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+import { get, write, read, token, request, clearSession } from "./api";
+export function session() {
+  return token() && read("aether.auth.user")?.id != null
+    ? read("aether.auth.user")
+    : null;
 }
-
-export function getUser() {
-  try {
-    const raw = localStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveSession(data) {
-  localStorage.setItem(TOKEN_KEY, data.access_token);
-  localStorage.setItem(USER_KEY, JSON.stringify({ id: data.user_id, username: data.username }));
-}
-
-export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-}
-
-async function authPost(path, body) {
-  const res = await fetch(apiUrl(path), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+export async function authenticate(register, username, password) {
+  const data = await get(register ? "/auth/register" : "/auth/login", {
+    json: { username, password },
+    auth: false,
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof data?.detail === 'string' ? data.detail : `Request failed (${res.status})`);
-  }
-  return data;
+  if (!data.access_token || data.user_id == null || !data.username)
+    throw Error("Invalid sign-in response.");
+  const user = { id: data.user_id, username: data.username };
+  write("aether.auth.user", user);
+  write("aether.auth.token", data.access_token);
+  return user;
 }
-
-export async function register(username, password) {
-  const data = await authPost('/auth/register', { username, password });
-  saveSession(data);
-  return data;
-}
-
-export async function login(username, password) {
-  const data = await authPost('/auth/login', { username, password });
-  saveSession(data);
-  return data;
-}
-
 export function logout() {
+  request("/auth/logout", { method: "POST" }).catch(() => {});
   clearSession();
 }

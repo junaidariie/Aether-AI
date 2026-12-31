@@ -1,6 +1,10 @@
 /.env
+/.env.*
+!.env.example
 /myvenv
 /__pycache__
+**/__pycache__/
+*.py[cod]
 /data/*.sqlite
 /data/*.sqlite3
 /data/*.db

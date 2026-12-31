@@ -3,7 +3,7 @@ import tempfile
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from agents_workflow.tools import get_rag_pipeline
@@ -30,6 +30,7 @@ class SearchRequest(BaseModel):
         min_length=1,
         max_length=2000,
     )
+    thread_id: str = ""
 
 
 # --------------------------------------------------
@@ -39,6 +40,7 @@ class SearchRequest(BaseModel):
 @router.post("/upload")
 def upload_documents(
     files: list[UploadFile] = File(...),
+    thread_id: str = Query("", max_length=200),
     current_user: User = Depends(get_current_user),
 ):
     user_id = current_user.id
@@ -117,6 +119,7 @@ def upload_documents(
                         filename=safe_filename,
                         document_id=document_id,
                         owner_id=user_id,
+                        thread_id=thread_id,
                     )
 
                     results.append({
@@ -175,13 +178,13 @@ def upload_documents(
 # --------------------------------------------------
 
 @router.get("/documents")
-def list_documents(current_user: User = Depends(get_current_user)):
+def list_documents(thread_id: str = Query("", max_length=200), current_user: User = Depends(get_current_user)):
     """Return each indexed PDF so the frontend can manage individual uploads."""
     try:
         rag = get_rag_pipeline()
         return {
             "success": True,
-            "documents": rag.list_documents(current_user.id),
+            "documents": rag.list_documents(current_user.id, thread_id),
         }
     except Exception as exc:
         logger.exception("Failed to list knowledge-base documents.")
@@ -192,14 +195,14 @@ def list_documents(current_user: User = Depends(get_current_user)):
 
 
 @router.get("/status")
-def knowledge_base_status(current_user: User = Depends(get_current_user)):
+def knowledge_base_status(thread_id: str = Query("", max_length=200), current_user: User = Depends(get_current_user)):
     """
     Check whether this user has indexed PDFs.
     """
 
     try:
         rag = get_rag_pipeline()
-        has_documents = bool(rag.list_documents(current_user.id))
+        has_documents = bool(rag.list_documents(current_user.id, thread_id))
 
         return {
             "success": True,
@@ -239,7 +242,7 @@ def search_documents(
 
     try:
         rag = get_rag_pipeline()
-        result = rag.retrieve(query, owner_id=current_user.id)
+        result = rag.retrieve(query, owner_id=current_user.id, thread_id=request.thread_id)
 
         # Return the useful fields instead of serializing Document objects.
         return {

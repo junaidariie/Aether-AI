@@ -1,83 +1,103 @@
-// Central place for API URL construction. Every request uses this base URL.
+export const demo = typeof __AETHER_DEMO__ !== "undefined" && __AETHER_DEMO__;
 export const API_BASE = String(
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
-).replace(/\/+$/, '');
-
-export const ENDPOINTS = {
-  root: '/',
-  health: '/health',
-  chatStream: '/api/chat/stream',
-  tts: '/tts',
-  ttsVoices: '/tts/available_voices',
-  stt: '/stt',
-  sttLanguages: '/stt/supported_languages',
-  knowledgeBaseDocuments: '/api/knowledge-base/documents',
-  knowledgeBaseUpload: '/api/knowledge-base/upload',
-};
-
-export const apiUrl = (path) => `${API_BASE}${path}`;
-
+  (typeof import.meta.env === "object" && import.meta.env.VITE_API_BASE_URL) ||
+    "http://15.252.157.228:7860",
+).replace(/\/+$/, "");
 export class ApiError extends Error {
-  constructor(message, { status = 0, kind = 'http', hint = '' } = {}) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
+  constructor(msg, kind = "http", status = 0) {
+    super(msg);
     this.kind = kind;
-    this.hint = hint;
+    this.status = status;
   }
 }
-
-/** Read a FastAPI error body ({detail: string | [{msg}]}) safely. */
-export async function readErrorDetail(response) {
+let failed = false;
+const memory = new Map();
+export function warning() {
+  return failed;
+}
+function fail() {
+  failed = true;
+  window.dispatchEvent(new Event("aether:storage"));
+}
+export function read(key, otherwise = null) {
   try {
-    const body = await response.json();
-    if (typeof body?.detail === 'string') return body.detail;
-    if (Array.isArray(body?.detail)) return body.detail.map((d) => d.msg).filter(Boolean).join('; ');
+    let v = memory.has(key)
+      ? memory.get(key)
+      : localStorage.getItem((demo ? "demo." : "") + key);
+    return v == null
+      ? otherwise
+      : key === "aether.auth.token"
+        ? v
+        : JSON.parse(v);
   } catch {
-    /* body was not JSON */
+    fail();
+    return otherwise;
   }
-  return `Request failed with status ${response.status}.`;
 }
-
-/** Inject the stored JWT into every request automatically. */
-function withAuth(options = {}) {
-  const token = localStorage.getItem('aether.auth.token');
-  if (!token) return options;
-  return {
-    ...options,
-    headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) },
-  };
-}
-
-/** fetch wrapper that converts network failures into ApiError with a friendly message. */
-export async function request(path, options = {}) {
-  let response;
+export function write(key, v) {
+  let raw =
+    v == null ? null : key === "aether.auth.token" ? v : JSON.stringify(v);
+  memory.set(key, raw);
+  const k = (demo ? "demo." : "") + key;
   try {
-    response = await fetch(apiUrl(path), withAuth(options));
-  } catch (err) {
-    if (err?.name === 'AbortError') throw new ApiError('Request cancelled.', { kind: 'abort' });
-    throw new ApiError('Unable to connect to the backend. Check that the API server is running.', {
-      kind: 'network',
-      hint: `Expected at ${API_BASE}`,
-    });
+    raw == null ? localStorage.removeItem(k) : localStorage.setItem(k, raw);
+    memory.delete(key);
+  } catch {
+    fail();
   }
-  if (!response.ok) {
-    throw new ApiError(await readErrorDetail(response), { status: response.status });
+}
+export const token = () => read("aether.auth.token", "");
+export function clearSession() {
+  write("aether.auth.token", null);
+  write("aether.auth.user", null);
+}
+export function expire(sent) {
+  if (sent && sent === token()) {
+    clearSession();
+    window.dispatchEvent(new Event("aether:unauthorized"));
   }
-  return response;
 }
-
-export async function getJSON(path, signal) {
-  const res = await request(path, { signal });
-  return res.json();
+export function detail(body, status) {
+  let d = body?.detail;
+  return (
+    (Array.isArray(d)
+      ? d.map((x) => x.msg).join(" · ")
+      : typeof d === "string"
+        ? d
+        : body?.message) || "Request failed (" + status + ")."
+  );
 }
-
-/** Returns {ok, error?} for GET /health. */
-export async function checkHealth() {
+export async function request(path, { json, auth = true, ...opts } = {}) {
+  const sent = auth && token(),
+    headers = new Headers(opts.headers);
+  if (sent) headers.set("Authorization", "Bearer " + sent);
+  if (json) {
+    opts.method = "POST";
+    opts.body = JSON.stringify(json);
+    headers.set("Content-Type", "application/json");
+  }
+  let res;
   try {
-    const data = await getJSON(ENDPOINTS.health);
-    return { ok: data?.status === 'ok' };
-  } catch (err) {
-    return { ok: false, error: err.message };
+    res =
+      typeof __AETHER_DEMO__ !== "undefined" && __AETHER_DEMO__
+        ? await (await import("../demo.js")).respond(path, { ...opts, json })
+        : await fetch(API_BASE + path, { ...opts, headers });
+  } catch (e) {
+    if (opts.signal?.aborted || e.name === "AbortError")
+      throw new ApiError("Request cancelled.", "abort");
+    throw new ApiError(
+      "Could not reach Aether. Check your connection and try again.",
+      "network",
+    );
   }
+  if (!res.ok) {
+    if (res.status === 401) expire(sent);
+    throw new ApiError(
+      detail(await res.json().catch(() => null), res.status),
+      "http",
+      res.status,
+    );
+  }
+  return res;
 }
+export const get = async (...args) => (await request(...args)).json();

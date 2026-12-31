@@ -145,69 +145,23 @@ def image_search_free(query: str, max_results: int = 5) -> str:
         return f"Image search failed: {e}"
 
 
-# ==================== NEWS ====================
+# ==================== CODING RESEARCH ====================
 
 @tool
-@traceable(name="search_news", run_type="tool", tags=["tool", "news"], metadata={"tool": "search_news"})
-def search_news(query: str, page_size: int = 5, language: str = "en") -> str:
-    """Search recent news. Requires NEWS_API_KEY."""
-    key = os.getenv("NEWS_API_KEY")
-    if not key:
-        return "Add NEWS_API_KEY to your .env file."
-
+def search_code_docs(query: str, max_results: int = 5) -> str:
+    """Search official programming documentation through DuckDuckGo without an API key."""
     try:
-        response = requests.get(
-            "https://newsapi.org/v2/everything",
-            params={"q": query, "pageSize": max(1, min(page_size, 10)),
-                    "language": language, "sortBy": "publishedAt"},
-            headers={**HEADERS, "X-Api-Key": key},
-            timeout=TIMEOUT
+        results = DDGS().text(
+            f"{query} documentation official",
+            max_results=max(1, min(max_results, 10)),
         )
-        response.raise_for_status()
-        data = response.json()
-        if data.get("status") != "ok":
-            return f"NewsAPI error: {data.get('message', 'Unknown error')}"
-
         return "\n\n".join(
-            f"- {a.get('title', 'Untitled')} ({(a.get('source') or {}).get('name', 'Unknown')})\n"
-            f"Published: {a.get('publishedAt', 'Unknown')}\nURL: {a.get('url', '')}\n"
-            f"{a.get('description') or ''}"
-            for a in data.get("articles", [])
-        ) or "No news articles found."
-    except Exception as e:
-        return f"News search failed: {e}"
-
-
-@tool
-@traceable(name="get_top_headlines", run_type="tool", tags=["tool", "news"], metadata={"tool": "get_top_headlines"})
-def get_top_headlines(country: str = "in", category: str = "technology",
-                      page_size: int = 5) -> str:
-    """Get top news headlines. Requires NEWS_API_KEY."""
-    key = os.getenv("NEWS_API_KEY")
-    if not key:
-        return "Add NEWS_API_KEY to your .env file."
-
-    try:
-        response = requests.get(
-            "https://newsapi.org/v2/top-headlines",
-            params={"country": country.lower(), "category": category.lower(),
-                    "pageSize": max(1, min(page_size, 10))},
-            headers={**HEADERS, "X-Api-Key": key},
-            timeout=TIMEOUT
-        )
-        response.raise_for_status()
-        data = response.json()
-        if data.get("status") != "ok":
-            return f"NewsAPI error: {data.get('message', 'Unknown error')}"
-
-        return "\n\n".join(
-            f"- {a.get('title', 'Untitled')}\n"
-            f"Source: {(a.get('source') or {}).get('name', 'Unknown')}\n"
-            f"URL: {a.get('url', '')}\nPublished: {a.get('publishedAt', 'Unknown')}"
-            for a in data.get("articles", [])
-        ) or "No headlines found."
-    except Exception as e:
-        return f"Headlines lookup failed: {e}"
+            f"- {item.get('title', 'Untitled')}\n"
+            f"URL: {item.get('href', '')}\n{item.get('body', '')}"
+            for item in results
+        ) or "No documentation results found."
+    except Exception as exc:
+        return f"Documentation search failed: {exc}"
 
 
 # ==================== WEATHER ====================
@@ -382,7 +336,7 @@ def get_rag_pipeline() -> RagPipeline:
 
 
 @traceable(name="knowledge_base_search_tool", run_type="tool", tags=["rag", "tool"], metadata={"component": "knowledge_base_tool"})
-def _search_knowledge_base(query: str, owner_id: str) -> dict:
+def _search_knowledge_base(query: str, owner_id: str, thread_id: str = "") -> dict:
     if not query or not query.strip():
         return {
             "found": False,
@@ -394,7 +348,7 @@ def _search_knowledge_base(query: str, owner_id: str) -> dict:
 
     try:
         rag = get_rag_pipeline()
-        result = rag.retrieve(query.strip(), owner_id=owner_id)
+        result = rag.retrieve(query.strip(), owner_id=owner_id, thread_id=thread_id)
 
         context = (result.get("context") or "").strip()
         sources = result.get("sources") or []
@@ -446,7 +400,7 @@ def _search_knowledge_base(query: str, owner_id: str) -> dict:
         }
 
 
-def make_search_knowledge_base_tool(owner_id: str):
+def make_search_knowledge_base_tool(owner_id: str, thread_id: str = ""):
     """Bind document search to the authenticated user, not model input."""
     @tool("search_knowledge_base")
     def search_knowledge_base(query: str) -> dict:
@@ -456,6 +410,6 @@ def make_search_knowledge_base_tool(owner_id: str):
         Returns whether relevant context was found, grounded document context,
         and source/page metadata.
         """
-        return _search_knowledge_base(query, owner_id)
+        return _search_knowledge_base(query, owner_id, thread_id)
 
     return search_knowledge_base
