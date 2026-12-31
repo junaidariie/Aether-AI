@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 466">
+  <title>Screened chat requests, supervisor handoffs and specialist returns</title>
+  <defs>
+    <marker id="tip" markerWidth="7" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L7 4L0 8Z" fill="#486581"/></marker>
+    <style>text{font:600 21px Arial,sans-serif;text-anchor:middle;fill:#132e49}.note{font:17px Arial,sans-serif;fill:#34516e}</style>
+  </defs>
+  <rect width="1200" height="466" rx="18" fill="#f7fafc"/>
+  <g fill="none" stroke="#486581" stroke-width="2.2">
+    <path d="M96 378V430H1104V378 M264 378V430 M432 378V430 M600 378V430 M768 378V430 M936 378V430"/>
+    <g marker-end="url(#tip)">
+      <path d="M273 60H450"/>
+      <path d="M750 60H920"/>
+      <path d="M1050 96V162"/>
+      <path d="M920 198H767"/>
+      <path d="M433 198H273"/>
+      <path d="M516 430V234"/>
+      <path stroke-dasharray="7 6" d="M546 234L96 285V306"/>
+      <path stroke-dasharray="7 6" d="M574 234L264 285V306"/>
+      <path stroke-dasharray="7 6" d="M602 234L432 285V306"/>
+      <path stroke-dasharray="7 6" d="M630 234L600 285V306"/>
+      <path stroke-dasharray="7 6" d="M658 234L768 285V306"/>
+      <path stroke-dasharray="7 6" d="M686 234L936 285V306"/>
+      <path stroke-dasharray="7 6" d="M714 234L1104 285V306"/>
+    </g>
+  </g>
+  <g transform="translate(150 60)">
+    <rect x="-123" y="-36" width="246" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">FastAPI</text><text class="note" y="21">Bearer token</text>
+  </g>
+  <g transform="translate(600 60)">
+    <rect x="-150" y="-36" width="300" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Lakera Guard</text><text class="note" y="21">Screen user input</text>
+  </g>
+  <g transform="translate(1050 60)">
+    <rect x="-130" y="-36" width="260" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Gemini Decision 2</text><text class="note" y="21">Choose model tier</text>
+  </g>
+  <g transform="translate(1050 198)">
+    <rect x="-130" y="-36" width="260" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Document check</text><text class="note" y="21">Optional retrieval</text>
+  </g>
+  <g transform="translate(600 198)">
+    <rect x="-167" y="-36" width="334" height="72" rx="14" stroke-width="2" stroke="#d69528" fill="#ffedc5"/>
+    <text y="-3">LangGraph supervisor</text><text class="note" y="21">Delegate or answer directly</text>
+  </g>
+  <g transform="translate(150 198)">
+    <rect x="-123" y="-36" width="246" height="72" rx="14" stroke-width="2" stroke="#419386" fill="#d9f5ed"/>
+    <text y="-3">SSE response</text><text class="note" y="21">Back to React</text>
+  </g>
+  <g transform="translate(96 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Chat</text><text class="note" y="21">Writing</text>
+  </g>
+  <g transform="translate(264 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Web search</text><text class="note" y="21">Research</text>
+  </g>
+  <g transform="translate(432 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">PDFs</text><text class="note" y="21">Knowledge base</text>
+  </g>
+  <g transform="translate(600 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Coding</text><text class="note" y="21">Development</text>
+  </g>
+  <g transform="translate(768 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Images</text><text class="note" y="21">Discovery</text>
+  </g>
+  <g transform="translate(936 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Weather</text><text class="note" y="21">Forecasts</text>
+  </g>
+  <g transform="translate(1104 342)">
+    <rect x="-78" y="-36" width="156" height="72" rx="14" stroke-width="2" stroke="#86add5" fill="#e2efff"/>
+    <text y="-3">Utility</text><text class="note" y="21">Calculations</text>
+  </g>
+</svg>
