@@ -1,7 +1,7 @@
 <div align="center">
   <h1>Aether AI</h1>
   <p>Ask questions about PDFs, check the supporting passages, and research the web in one conversation.</p>
-  <a href="https://youtu.be/AuOlUnImFK8"><img src="https://img.shields.io/badge/Watch_the_demo-YouTube-cc001f?style=for-the-badge&amp;logo=youtube&amp;logoColor=white" alt="Watch the Aether AI demo on YouTube"></a>
+  <a href="https://youtu.be/gGJkrIUmK8A"><img src="https://img.shields.io/badge/Watch_the_demo-YouTube-cc001f?style=for-the-badge&amp;logo=youtube&amp;logoColor=white" alt="Watch the Aether AI demo on YouTube"></a>
 </div>
 
 [Architecture](#architecture) · [Guardrails](#guardrails) · [PDF retrieval](#pdf-retrieval) · [Evaluation](#rag-evaluation) · [Quickstart](#quickstart) · [Deployment](#deployment)
